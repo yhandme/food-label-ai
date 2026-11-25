@@ -8,7 +8,8 @@
 - [x] 所有资源使用相对路径（`css/`、`js/`），可在子路径下正常加载
 - [x] `index.html` 位于项目根目录
 - [x] 本地服务器验证通过：4 个资源均返回 200，标签解读 / 科普库 / AI 问答功能正常
-- [x] 本地 Git 仓库已初始化（`main` 分支，8 个文件已暂存，`.workbuddy/` 已忽略）
+- [x] 本地 Git 仓库已初始化（`main` 分支，`user.name=yhandme`，`.workbuddy/` 已忽略）
+- [x] 本地已提交，提交号 `c4c7115`，远程 `origin` 已指向 `https://github.com/yhandme/food-label-ai.git`
 - [x] 已在 GitHub 创建仓库
 - [x] 代码已推送到仓库
 - [x] 已开启 GitHub Pages 并验证链接可访问
@@ -69,7 +70,27 @@ git push -u origin main
    - `README.md` 中「在线访问」处
 3. 在课程主页提交：报告 + GitHub 仓库链接 + AI 交互记录附件。
 
-## 常见问题
+### 第五步：后续更新（第 7 轮修复后的推送）
+
+本地仓库已完成提交并配好远程，剩下的只有「推送」这一步。在本项目目录打开终端执行：
+
+```bash
+git push -u origin main
+```
+
+第一次推送会要求登录。GitHub 早已不支持密码，需用 Personal Access Token：
+
+1. GitHub → 头像 → `Settings` → 左侧最下方 `Developer settings`
+2. `Personal access tokens` → `Tokens (classic)` → `Generate new token (classic)`
+3. Note 随便填（如 `workbuddy-push`），Expiration 选 90 天，权限勾 **`repo`**
+4. 生成后复制那串 `ghp_...`（只显示一次），推送时把它粘到密码位置
+5. 账号填 `yhandme`
+
+推送成功后等 1–2 分钟，`https://yhandme.github.io/food-label-ai/` 就会更新，浏览器按 `Ctrl+F5` 强制刷新即可看到新样式。
+
+> 如果不想折腾终端，也可以直接到仓库页面点 `Add file` → `Upload files`，把这 4 个文件重新拖上去覆盖：`index.html`、`css/style.css`、`js/data.js`、`js/app.js`（`js/icons.js` 若已在仓库中则无需动）。效果完全一样。
+
+
 
 **Q：页面打开是 404？**
 A：确认 `index.html` 在仓库根目录，且 Pages 的 Source 配置的是 `main` 分支的 `/(root)`。
