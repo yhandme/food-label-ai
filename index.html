@@ -15,6 +15,13 @@
 </head>
 <body>
 
+<noscript>
+  <div class="noscript-bar">
+    <strong>需要开启 JavaScript</strong>
+    <span>解读、评分与问答都在你的浏览器里本地运行，脚本被禁用时无法生成结果。开启后刷新即可。</span>
+  </div>
+</noscript>
+
 <header class="site-header">
   <div class="container nav-inner">
     <a href="#home" class="brand" data-nav>
@@ -205,6 +212,38 @@
         </div>
       </div>
     </div>
+
+    <!-- 关于本站 -->
+    <div class="section about" id="about">
+      <div class="section-head">
+        <div class="section-head-left">
+          <span class="label">About</span>
+          <h2>关于这个作品</h2>
+          <p>一个用规则代替猜测的标签阅读器，也是一份课程作业</p>
+        </div>
+        <span class="head-aside mono">v1.0</span>
+      </div>
+
+      <div class="about-grid">
+        <div class="about-card">
+          <h3><span data-icon="palette"></span>设计取向</h3>
+          <p>整套界面按「食品科学实验室」的语言来做：暖白纸底、去饱和的绿与赭、极细边框、克制的阴影。数据区域用等宽数字和小号大写标签，像一份实验记录；说明文字保留书卷气的衬线体。目标是让结论看起来可信，而不是热闹。</p>
+        </div>
+        <div class="about-card">
+          <h3><span data-icon="crystal"></span>技术实现</h3>
+          <p>纯静态单页：HTML + CSS + 原生 JavaScript，没有框架、没有构建步骤、没有后端服务。配料解析、添加剂匹配、红绿灯判定、叶子评分与问答检索全部在浏览器里完成，输入不会离开本机。图标是一套自绘的线性 SVG，字体异步加载，首屏不依赖任何 CDN。</p>
+        </div>
+        <div class="about-card">
+          <h3><span data-icon="book"></span>数据依据</h3>
+          <p>添加剂的功能分类与限量说明依据 GB 2760-2014 整理，NRV 参考 GB 28050-2011，致敏物质按 GB 7718 的八类加亚硫酸盐；营养红绿灯阈值参考英国 FSA 前端包装标识，饮料另有一套更严格的标准。所有条目都是人工整理的教学用数据，遇到具体产品请以官方标准原文与包装标示为准。</p>
+        </div>
+      </div>
+
+      <p class="about-sign">
+        《人工智能基础与应用》课程作品 · 2026 ·
+        收录 <b id="aboutAddCount">33</b> 种添加剂、<b id="aboutQaCount">25</b> 条问答
+      </p>
+    </div>
   </div>
 </section>
 
@@ -355,7 +394,7 @@
         <h2>食品添加剂科普库</h2>
         <p>按功能分类查询，了解每一种的用途、限量、致敏提示与注意事项</p>
       </div>
-      <span class="head-aside mono" id="libraryAside">29 entries</span>
+      <span class="head-aside mono" id="libraryAside">33 entries</span>
     </div>
 
     <div class="library-toolbar">
@@ -453,9 +492,9 @@
         <div class="section-head-left">
           <span class="label">All notes</span>
           <h2>每日一贴合集</h2>
-          <p>十二条读标签的小知识，按需翻看</p>
+          <p>三十条读标签的小知识，按需翻看</p>
         </div>
-        <span class="head-aside mono">12 notes</span>
+        <span class="head-aside mono" id="tipNoteCount">30 notes</span>
       </div>
       <div class="tip-list" id="tipList"></div>
     </div>
@@ -498,6 +537,7 @@
         <a href="#library" data-nav>添加剂科普</a>
         <a href="#assistant" data-nav>食品安全问答</a>
         <a href="#tips" data-nav>安全贴士</a>
+        <a href="#about" data-goto-about>关于本站</a>
       </div>
       <div>
         <h4>Disclaimer</h4>

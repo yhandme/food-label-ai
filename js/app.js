@@ -66,17 +66,43 @@ function initNavigation() {
   const toggle = $('#navToggle');
   if (toggle) toggle.addEventListener('click', () => $('#mainNav').classList.toggle('open'));
 
+  // 「关于本站」是首页里的锚点，不是独立页面
+  const jumpToAbout = (smooth) => {
+    const el = $('#about');
+    if (el) el.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'start' });
+  };
+
+  $$('[data-goto-about]').forEach(a => {
+    a.addEventListener('click', e => {
+      e.preventDefault();
+      navigateTo('home', false, true);
+      jumpToAbout(true);
+    });
+  });
+
   window.addEventListener('hashchange', () => {
     const hash = window.location.hash.slice(1);
+    if (hash === 'about') {
+      navigateTo('home', false, true);
+      jumpToAbout(true);
+      return;
+    }
     if (hash && hash !== state.page) navigateTo(hash, false);
   });
 
   const initial = window.location.hash.slice(1);
-  if (initial && document.getElementById(initial)) navigateTo(initial, false);
+  if (initial === 'about') {
+    navigateTo('home', false, true);
+    setTimeout(() => jumpToAbout(false), 60);
+  } else if (initial && document.getElementById(initial)) {
+    navigateTo(initial, false);
+  }
 }
 
-function navigateTo(pageId, updateHash = true) {
-  if (!document.getElementById(pageId)) return;
+function navigateTo(pageId, updateHash = true, keepScroll = false) {
+  const target = document.getElementById(pageId);
+  // 只接受真正的页面容器：#about 这类页内锚点不该被当成页面切走
+  if (!target || !target.classList.contains('page')) return;
 
   state.page = pageId;
   $$('.page').forEach(p => p.classList.remove('active'));
@@ -90,7 +116,8 @@ function navigateTo(pageId, updateHash = true) {
   if (nav) nav.classList.remove('open');
 
   if (updateHash) history.pushState(null, '', '#' + pageId);
-  window.scrollTo({ top: 0, behavior: 'smooth' });
+  // 锚点跳转时不要先把页面滚到顶部，否则会和后面的 scrollIntoView 打架
+  if (!keepScroll) window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
 /* ============================================================
@@ -871,6 +898,277 @@ function stickerHTML(r) {
     </div>`;
 }
 
+/* ============================================================
+ * 贴纸卡导出 PNG
+ * 不用第三方库：按设计稿配色在 canvas 上重绘一张，再触发下载
+ * 背景最后用 destination-over 垫底，这样高度可以边画边算
+ * ============================================================ */
+const STICKER_FONT = '"Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif';
+
+function roundRectPath(ctx, x, y, w, h, r) {
+  const rr = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + rr, y);
+  ctx.arcTo(x + w, y, x + w, y + h, rr);
+  ctx.arcTo(x + w, y + h, x, y + h, rr);
+  ctx.arcTo(x, y + h, x, y, rr);
+  ctx.arcTo(x, y, x + w, y, rr);
+  ctx.closePath();
+}
+
+// 按字符折行（中文没有词边界，逐字测量最稳）
+function wrapLines(ctx, text, maxWidth, maxLines) {
+  const chars = Array.from(String(text == null ? '' : text));
+  const lines = [];
+  let cur = '';
+
+  for (let i = 0; i < chars.length; i++) {
+    const next = cur + chars[i];
+    if (cur && ctx.measureText(next).width > maxWidth) {
+      lines.push(cur);
+      cur = chars[i];
+      if (maxLines && lines.length === maxLines) {
+        // 放不下了，最后一行用省略号收尾
+        const last = lines[maxLines - 1];
+        lines[maxLines - 1] = last.slice(0, Math.max(1, last.length - 1)) + '…';
+        return lines;
+      }
+    } else {
+      cur = next;
+    }
+  }
+  if (cur) lines.push(cur);
+  return lines;
+}
+
+function drawLeaf(ctx, x, y, size, color, filled) {
+  ctx.beginPath();
+  ctx.moveTo(x + size, y + size * 0.5);
+  ctx.bezierCurveTo(x + size * 0.72, y, x + size * 0.22, y, x, y);
+  ctx.bezierCurveTo(x, y + size * 0.55, x + size * 0.36, y + size, x + size, y + size * 0.5);
+  ctx.closePath();
+  if (filled) {
+    ctx.fillStyle = color;
+    ctx.fill();
+  } else {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.3;
+    ctx.stroke();
+  }
+}
+
+// 在 ctx 上从 (0,0) 开画，返回整张卡片的高度
+function drawStickerCard(ctx, r, W) {
+  const g = r.grade;
+  const PAD = 44;
+  const inner = W - PAD * 2;
+  const INK = '#2A3A30';
+  const MUTED = '#5F6F65';
+  const CREAM = '#FBF3E3';
+  const BORDER = '#E4D9BE';
+  const BROWN = '#8A7040';
+
+  ctx.textBaseline = 'alphabetic';
+  ctx.textAlign = 'left';
+
+  let y = 62;
+
+  // 顶部标签行
+  ctx.font = `500 11px ${STICKER_FONT}`;
+  try { ctx.letterSpacing = '2.2px'; } catch (e) { /* 老浏览器忽略 */ }
+  ctx.fillStyle = BROWN;
+  ctx.fillText('FOOD LABEL NOTE', PAD, y);
+  try { ctx.letterSpacing = '0px'; } catch (e) {}
+  ctx.font = `400 11px ${STICKER_FONT}`;
+  ctx.fillStyle = '#9A8258';
+  ctx.textAlign = 'right';
+  ctx.fillText(`${new Date().getFullYear().toString().slice(2)}${String(new Date().getMonth() + 1).padStart(2, '0')}`, W - PAD, y);
+  ctx.textAlign = 'left';
+
+  // 类别胶囊
+  y += 22;
+  ctx.font = `500 12px ${STICKER_FONT}`;
+  const catText = r.category ? r.category.name : '未分类';
+  const catW = ctx.measureText(catText).width + 26;
+  roundRectPath(ctx, PAD, y, catW, 25, 12.5);
+  ctx.strokeStyle = BORDER;
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.fillStyle = MUTED;
+  ctx.fillText(catText, PAD + 13, y + 17);
+
+  // 标题
+  y += 25 + 26;
+  ctx.font = `700 27px ${STICKER_FONT}`;
+  ctx.fillStyle = INK;
+  const titleLines = wrapLines(ctx, r.title, inner, 2);
+  titleLines.forEach((line, i) => ctx.fillText(line, PAD, y + i * 35));
+  y += (titleLines.length - 1) * 35;
+
+  // 副标题
+  y += 24;
+  ctx.font = `400 13px ${STICKER_FONT}`;
+  ctx.fillStyle = MUTED;
+  ctx.fillText(`${r.ingredients.length} 项配料 · ${r.additives.length} 种添加剂`, PAD, y);
+
+  // 评级块
+  y += 20;
+  roundRectPath(ctx, PAD, y, 88, 88, 14);
+  ctx.fillStyle = g.bg;
+  ctx.fill();
+  ctx.font = `700 44px ${STICKER_FONT}`;
+  ctx.fillStyle = g.text;
+  ctx.textAlign = 'center';
+  ctx.fillText(g.letter, PAD + 44, y + 61);
+  ctx.textAlign = 'left';
+
+  ctx.font = `700 17px ${STICKER_FONT}`;
+  ctx.fillText(g.label, PAD + 108, y + 36);
+  ctx.fillStyle = g.text;
+  ctx.font = `400 12.5px ${STICKER_FONT}`;
+  ctx.fillStyle = MUTED;
+  ctx.fillText(r.nut.hasLeds ? `叶子 ${r.nut.score.toFixed(1)} / 5` : '营养待补充', PAD + 108, y + 62);
+
+  // 叶子
+  y += 88 + 26;
+  const full = r.nut.hasLeds ? r.nut.score : 0;
+  for (let i = 0; i < 5; i++) {
+    const leafOn = full >= i + 1;
+    const leafHalf = !leafOn && full > i;
+    drawLeaf(ctx, PAD + i * 24, y, 18,
+      leafOn || leafHalf ? '#3A7D44' : '#C4D3C8', leafOn);
+  }
+
+  // 红绿灯
+  y += 18 + 24;
+  ctx.font = `400 12.5px ${STICKER_FONT}`;
+  if (!r.nut.leds.length) {
+    ctx.fillStyle = MUTED;
+    ctx.fillText('未填营养成分', PAD, y);
+    y += 22;
+  } else {
+    r.nut.leds.forEach((m, i) => {
+      const col = i % 2;
+      const row = Math.floor(i / 2);
+      const lv = LIGHT_LEVELS[m.light];
+      const x = PAD + col * (inner / 2);
+      const yy = y + row * 23;
+      ctx.beginPath();
+      ctx.arc(x + 3, yy - 4, 3.4, 0, Math.PI * 2);
+      ctx.fillStyle = lv.dot;
+      ctx.fill();
+      ctx.fillStyle = MUTED;
+      ctx.fillText(`${m.nutrient.name}${lv.word}`, x + 14, yy);
+    });
+    y += Math.ceil(r.nut.leds.length / 2) * 23;
+  }
+
+  // 重点提示
+  y += 26;
+  const topAlert = r.additives.find(a => a.safety === 'alert');
+  const topCaution = r.additives.find(a => a.safety === 'caution');
+  const unknowns = r.additives.filter(a => a.safety === 'unknown');
+  const warn = topAlert ? `${topAlert.name}等 ${r.risk.alertCount} 项需重点关注`
+    : topCaution ? `${topCaution.name}等 ${r.risk.cautionCount} 项建议留意`
+      : unknowns.length ? `${unknowns[0].name}等 ${unknowns.length} 项未收录，建议核对包装`
+        : r.additives.length ? '均为知识库中安全性良好的成分'
+          : '未识别到收录的添加剂';
+
+  ctx.font = `400 12.5px ${STICKER_FONT}`;
+  const warnLines = wrapLines(ctx, warn, inner - 18, 3);
+  ctx.fillStyle = '#6B5B3E';
+  warnLines.forEach((line, i) => ctx.fillText(line, PAD + 12, y + i * 20));
+  ctx.beginPath();
+  ctx.moveTo(PAD + 1, y - 12);
+  ctx.lineTo(PAD + 1, y + (warnLines.length - 1) * 20 + 4);
+  ctx.strokeStyle = BROWN;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  y += (warnLines.length - 1) * 20 + 24;
+
+  // 分隔线 + 页脚
+  ctx.beginPath();
+  ctx.moveTo(PAD, y);
+  ctx.lineTo(W - PAD, y);
+  ctx.strokeStyle = BORDER;
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  y += 19;
+  ctx.font = `400 11px ${STICKER_FONT}`;
+  ctx.fillStyle = BROWN;
+  ctx.fillText('规则化估算 · 仅供科普', PAD, y);
+  ctx.textAlign = 'right';
+  ctx.fillStyle = '#9A8258';
+  ctx.fillText('食安标签通', W - PAD, y);
+  ctx.textAlign = 'left';
+
+  const H = y + 30;
+
+  // ---- 背景最后垫底，这样上面的高度才是已知的 ----
+  ctx.globalCompositeOperation = 'destination-over';
+  roundRectPath(ctx, 0, 0, W, H, 18);
+  ctx.fillStyle = CREAM;
+  ctx.fill();
+  ctx.strokeStyle = BORDER;
+  ctx.lineWidth = 1.4;
+  ctx.stroke();
+  ctx.globalCompositeOperation = 'source-over';
+
+  // 顶部垂挂标签（画在背景之上，位置不与正文冲突）
+  const tabW = 88;
+  const tabH = 17;
+  ctx.beginPath();
+  ctx.moveTo(W / 2 - tabW / 2, tabH);
+  ctx.lineTo(W / 2 - tabW / 2, 7);
+  ctx.quadraticCurveTo(W / 2 - tabW / 2, 0, W / 2 - tabW / 2 + 7, 0);
+  ctx.lineTo(W / 2 + tabW / 2 - 7, 0);
+  ctx.quadraticCurveTo(W / 2 + tabW / 2, 0, W / 2 + tabW / 2, 7);
+  ctx.lineTo(W / 2 + tabW / 2, tabH);
+  ctx.closePath();
+  ctx.fillStyle = '#F0E4C8';
+  ctx.fill();
+  ctx.strokeStyle = BORDER;
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  return H;
+}
+
+function exportSticker(r) {
+  if (!r) return;
+  try {
+    const W = 640;
+    const probe = document.createElement('canvas').getContext('2d');
+    const H = drawStickerCard(probe, r, W); // 先量高度，画在 1×1 画布上会被丢弃
+
+    const DPR = 2;
+    const canvas = document.createElement('canvas');
+    canvas.width = W * DPR;
+    canvas.height = H * DPR;
+    const ctx = canvas.getContext('2d');
+    ctx.scale(DPR, DPR);
+    drawStickerCard(ctx, r, W);
+
+    const name = String(r.title || '食品标签').replace(/[\\/:*?"<>|\s]+/g, '') || '食品标签';
+    canvas.toBlob(blob => {
+      if (!blob) { toast('导出失败，试试截图保存'); return; }
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `食安标签-${name}.png`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+      toast('贴纸图已保存到下载文件夹');
+    }, 'image/png');
+  } catch (err) {
+    toast('导出失败，可以直接截图保存');
+  }
+}
+
 function gradeHeadHTML(r) {
   const g = r.grade;
   return `
@@ -1203,10 +1501,11 @@ function renderResult(r) {
       <div class="sticker-wrap">
         ${stickerHTML(r)}
         <div class="sticker-actions">
-          <button class="btn btn-soft" id="copySummaryBtn"><span class="icon-inline" data-icon="copy"></span>复制摘要</button>
+          <button class="btn btn-soft btn-save" id="saveStickerBtn"><span class="icon-inline" data-icon="download"></span>保存贴纸图</button>
+          <button class="btn btn-ghost" id="copySummaryBtn"><span class="icon-inline" data-icon="copy"></span>复制摘要</button>
           <button class="btn btn-ghost" id="copyResultBtn"><span class="icon-inline" data-icon="doc"></span>复制全文</button>
         </div>
-        <p class="sticker-hint">贴纸卡可以直接截图保存，或复制文字发到群里</p>
+        <p class="sticker-hint">保存为 PNG 后可发群或贴进文档，也可以直接点卡片复制摘要</p>
       </div>
 
       <div class="result-panel">
@@ -1233,6 +1532,9 @@ function renderResult(r) {
 
   const sticker = $('.sticker', box);
   if (sticker) sticker.addEventListener('click', () => copyText(buildSummaryText(r), '摘要已复制'));
+
+  const saveSticker = $('#saveStickerBtn');
+  if (saveSticker) saveSticker.addEventListener('click', () => exportSticker(r));
 
   const copySummary = $('#copySummaryBtn');
   if (copySummary) copySummary.addEventListener('click', () => copyText(buildSummaryText(r), '摘要已复制'));
@@ -1766,8 +2068,27 @@ function initChat() {
   });
 }
 
+function findAdditiveByName(text) {
+  const qu = String(text).toUpperCase();
+  let hit = null;
+  let hitLen = 0;
+  ADDITIVES.forEach(add => {
+    additiveAliases(add).concat([String(add.en).toUpperCase()]).forEach(n => {
+      if (n && qu.includes(n) && n.length > hitLen) {
+        hitLen = n.length;
+        hit = add;
+      }
+    });
+  });
+  return hit;
+}
+
+function additiveAnswerText(additive) {
+  return `**${additive.name}**（${additive.en}，INS ${additive.ins}）的主要作用是${additive.usage}，安全等级为「${additive.safetyText}」。\n\n${additive.intro}\n\n注意事项：${additive.note}\n\n常见食品：${additive.foods.join('、')}。完整信息可在「添加剂科普」中查看。`;
+}
+
 function findAnswer(question) {
-  const q = question.toLowerCase();
+  const q = String(question).toLowerCase();
 
   let bestMatch = null;
   let bestScore = 0;
@@ -1783,23 +2104,17 @@ function findAnswer(question) {
     }
   });
 
-  if (bestMatch && bestScore > 0) return bestMatch.answer;
+  if (bestMatch && bestScore > 0) {
+    // 通用条目（如「添加剂都有害吗」）不该抢走点名提问：
+    // 「苯甲酸钠有害吗」应该给出苯甲酸钠那张卡片，而不是一段泛泛而谈
+    if (!bestMatch.generic) return bestMatch.answer;
+    const named = findAdditiveByName(question);
+    return named ? additiveAnswerText(named) : bestMatch.answer;
+  }
 
   // 名称查询：走和配料识别同一套别名逻辑，这样「小苏打」「味精」也能问到
-  const qu = question.toUpperCase();
-  let additive = null;
-  let hitLen = 0;
-  ADDITIVES.forEach(add => {
-    additiveAliases(add).concat([String(add.en).toUpperCase()]).forEach(n => {
-      if (n && qu.includes(n) && n.length > hitLen) {
-        hitLen = n.length;
-        additive = add;
-      }
-    });
-  });
-  if (additive) {
-    return `**${additive.name}**（${additive.en}，INS ${additive.ins}）的主要作用是${additive.usage}，安全等级为「${additive.safetyText}」。\n\n${additive.intro}\n\n注意事项：${additive.note}\n\n常见食品：${additive.foods.join('、')}。完整信息可在「添加剂科普」中查看。`;
-  }
+  const additive = findAdditiveByName(question);
+  if (additive) return additiveAnswerText(additive);
 
   return `这个问题暂时还没有对应的知识条目。可以换成下面这些问法：\n\n· XX 添加剂安全吗\n· 怎么看懂配料表\n· 无糖饮料里的甜味剂能不能喝\n· NRV% 是什么意思\n\n也可以到「添加剂科普」按名称搜索，那里收录了 ${ADDITIVES.length} 种常见添加剂。`;
 }
@@ -2067,6 +2382,14 @@ document.addEventListener('DOMContentLoaded', () => {
   initDailyTip();
   initFaq();
   renderSpecimen();
+
+  // 关于区块里的条目数从数据里取，避免改了知识库忘了改文案
+  const aboutAdd = $('#aboutAddCount');
+  if (aboutAdd) aboutAdd.textContent = ADDITIVES.length;
+  const aboutQa = $('#aboutQaCount');
+  if (aboutQa) aboutQa.textContent = QA_KNOWLEDGE.length;
+  const tipNoteCount = $('#tipNoteCount');
+  if (tipNoteCount) tipNoteCount.textContent = `${DAILY_TIPS.length} notes`;
 
   state.history = readList(Store.HISTORY);
   renderHistory();
