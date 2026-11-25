@@ -86,6 +86,77 @@ const ICON_PATHS = {
   nut: '<path d="M12 3.8c3.2 0 5.6 2.8 5.6 6.6 0 3.6-2 6.2-3.4 8.2-.8 1.2-1.4 1.6-2.2 1.6s-1.4-.4-2.2-1.6c-1.4-2-3.4-4.6-3.4-8.2 0-3.8 2.4-6.6 5.6-6.6z"/><path d="M9.4 9.6c1.4-.6 3.8-.6 5.2 0M9.4 12.8c1.4-.6 3.8-.6 5.2 0"/>'
 };
 
+/* ============================================================
+ * 水果线稿
+ * 与图标同一套语言：1.5 描边、圆头圆角、24 网格。
+ * 只做装饰用，不承载信息。
+ * ============================================================ */
+const FRUIT_PATHS = {
+  apple: '<path d="M12 8.4c-1.3-1.5-3.8-1.9-5.5-.3-1.8 1.7-2 4.8-.7 7.4 1 2 2.3 3.6 3.4 4.2 1 .6 1.9-.2 2.8-.2s1.8.8 2.8.2c1.1-.6 2.4-2.2 3.4-4.2 1.3-2.6 1.1-5.7-.7-7.4-1.7-1.6-4.2-1.2-5.5.3Z"/><path d="M12 8.2V4.6"/><path d="M12.3 6.1c1-.1 2-.8 2.4-1.9-1.1-.2-2.1.5-2.4 1.9Z"/>',
+  pear: '<path d="M12 5c1.3 0 2.3 1 2.3 2.2 0 1.2-1 1.8-.5 3.2.7 1.8 3.4 2.6 3.4 5.2 0 2.6-2.3 4.4-5.2 4.4s-5.2-1.8-5.2-4.4c0-2.6 2.7-3.4 3.4-5.2.5-1.4-.5-2-.5-3.2C9.7 6 10.7 5 12 5Z"/><path d="M12 5V2.6"/><path d="M11.9 3.4c-.9-.2-1.6-.9-1.9-1.9"/>',
+  orange: '<circle cx="12" cy="13.4" r="6.6"/><path d="M12 6.8c0-1.8.8-3 2.4-3.6"/><path d="M14.4 4.4c.9-.9 2.1-1.2 3.3-.9-.3 1.2-1.1 2.1-2.3 2.3"/>',
+  strawberry: '<path d="M12 20.6c-3.9 0-7.4-4.2-7.4-8 0-2.8 2.1-4.9 4.9-5h5c2.8.1 4.9 2.2 4.9 5 0 3.8-3.5 8-7.4 8Z"/><path d="M8.5 7.6c.8-1.7 2.1-2.6 3.5-2.6s2.7.9 3.5 2.6"/><path d="M12 5V3.2"/><circle cx="10" cy="12" r=".55" fill="currentColor" stroke="none"/><circle cx="14" cy="12" r=".55" fill="currentColor" stroke="none"/><circle cx="12" cy="14.8" r=".55" fill="currentColor" stroke="none"/><circle cx="10.4" cy="17.2" r=".55" fill="currentColor" stroke="none"/><circle cx="13.6" cy="17.2" r=".55" fill="currentColor" stroke="none"/>',
+  cherry: '<path d="M12 4.4C10.4 7.2 8.4 9.2 6.8 11.4"/><path d="M12 4.4c1.8 2.6 3.4 4.6 5.2 7"/><path d="M12 4.4c.1-1.2-.5-2-1.7-2.6"/><circle cx="6.4" cy="15.2" r="3.5"/><circle cx="16.9" cy="15.6" r="3.5"/>',
+  tomato: '<circle cx="12" cy="13.6" r="6.6"/><path d="M12 7V4.2"/><path d="M12 7.2 9.2 5.6M12 7.2l2.8-1.6M12 7.2 9.6 8.6M12 7.2l2.4 1.4"/>',
+  watermelon: '<path d="M3.8 15.8a8.2 8.2 0 0 1 16.4 0Z"/><path d="M6.8 15.8a5.2 5.2 0 0 1 10.4 0"/><circle cx="9.6" cy="12.6" r=".55" fill="currentColor" stroke="none"/><circle cx="12" cy="10.8" r=".55" fill="currentColor" stroke="none"/><circle cx="14.4" cy="12.6" r=".55" fill="currentColor" stroke="none"/>'
+};
+
+/**
+ * 渲染一枚水果线稿
+ * @param {string} name 水果名
+ * @param {number|string} size 像素尺寸
+ * @param {number} opacity 整体透明度
+ * @param {number} rotate 旋转角度
+ */
+function fruitSVG(name, size, opacity, rotate) {
+  const paths = FRUIT_PATHS[name];
+  if (!paths) return '';
+  const s = size || 32;
+  const style = `opacity:${opacity == null ? 0.5 : opacity};${rotate ? `transform:rotate(${rotate}deg);` : ''}`;
+  return `<svg viewBox="0 0 24 24" width="${s}" height="${s}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="${style}" aria-hidden="true" focusable="false">${paths}</svg>`;
+}
+
+/**
+ * 一排水果，用于填补横向留白
+ * @param {Array<string>} names 水果名单
+ * @param {number} size 单枚尺寸
+ * @param {number} opacity 透明度
+ */
+function fruitRowHTML(names, size, opacity) {
+  const base = size || 24;
+  return names.map(function (n, i) {
+    /* 交替给一点角度、高低和大小差，避免排成一行图标阵列 */
+    const tilt = (i % 3 === 0) ? -5 : (i % 3 === 1 ? 3 : -2);
+    const drop = [0, 4, 1, 6][i % 4];
+    const grow = [0, 4, -3, 2][i % 4];
+    return `<span class="fruit-item" style="transform:translateY(${drop}px)">${fruitSVG(n, base + grow, opacity, tilt)}</span>`;
+  }).join('');
+}
+
+/**
+ * 把页面里的水果占位渲染成 SVG
+ * 用法：data-fruit="apple" 单枚；data-fruit-row="apple,pear" 一排
+ * 可选 data-size / data-opacity / data-rotate
+ */
+function renderFruitDeco(root) {
+  const scope = root || document;
+  scope.querySelectorAll('[data-fruit]').forEach(function (el) {
+    el.innerHTML = fruitSVG(
+      el.dataset.fruit,
+      Number(el.dataset.size) || 32,
+      el.dataset.opacity == null ? 0.45 : Number(el.dataset.opacity),
+      Number(el.dataset.rotate) || 0
+    );
+  });
+  scope.querySelectorAll('[data-fruit-row]').forEach(function (el) {
+    el.innerHTML = fruitRowHTML(
+      el.dataset.fruitRow.split(',').map(function (s) { return s.trim(); }),
+      Number(el.dataset.size) || 24,
+      el.dataset.opacity == null ? 0.4 : Number(el.dataset.opacity)
+    );
+  });
+}
+
 /**
  * 生成图标 SVG 字符串
  * @param {string} name 图标名
@@ -128,14 +199,18 @@ function mascotSVG(size) {
 }
 
 /**
- * 手绘感小叶簇，用于暖色装饰
+ * 手绘感小叶与水果，用于页脚装饰
+ * 直接复用水果线稿，保证和界面里的小图标是同一套画法
  */
 function leavesDoodle(size) {
   const s = size || 90;
-  return `<svg viewBox="0 0 100 100" width="${s}" height="${s}" fill="none" aria-hidden="true" focusable="false">
-    <path d="M22 74c0-16 12-28 30-28 0 16-12 28-30 28z" fill="#DCEBD9" stroke="#8FB492" stroke-width="1.6"/>
-    <path d="M22 74 44 52" stroke="#8FB492" stroke-width="1.6" stroke-linecap="round"/>
-    <path d="M48 78c0-12 9-21 22-21 0 12-9 21-22 21z" fill="#F3E7C8" stroke="#CBB07A" stroke-width="1.6"/>
-    <path d="M48 78 65 61" stroke="#CBB07A" stroke-width="1.6" stroke-linecap="round"/>
+  const w = Math.round(s * 1.72);
+  return `<svg viewBox="0 0 172 100" width="${w}" height="${s}" fill="none" aria-hidden="true" focusable="false">
+    <path d="M18 74c0-16 12-28 30-28 0 16-12 28-30 28z" fill="#DCEBD9" stroke="#8FB492" stroke-width="1.6"/>
+    <path d="M18 74 40 52" stroke="#8FB492" stroke-width="1.6" stroke-linecap="round"/>
+    <path d="M44 86c0-12 9-21 22-21 0 12-9 21-22 21z" fill="#F3E7C8" stroke="#CBB07A" stroke-width="1.6"/>
+    <path d="M44 86 60 70" stroke="#CBB07A" stroke-width="1.6" stroke-linecap="round"/>
+    <g transform="translate(86 30) scale(2.2)" stroke="#9DBE9F" stroke-width="0.72" stroke-linecap="round" stroke-linejoin="round">${FRUIT_PATHS.apple}</g>
+    <g transform="translate(136 44) scale(1.6)" stroke="#CBB07A" stroke-width="0.95" stroke-linecap="round" stroke-linejoin="round">${FRUIT_PATHS.cherry}</g>
   </svg>`;
 }

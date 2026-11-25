@@ -77,6 +77,7 @@
 
       <div class="hero-visual">
         <div class="specimen" id="specimenBody"></div>
+        <div class="deco hero-deco" data-fruit-row="apple,pear,cherry" data-size="38" data-opacity="0.5" aria-hidden="true"></div>
 
         <div class="mascot-wrap" id="heroMascot" aria-hidden="true"></div>
       </div>
@@ -167,16 +168,19 @@
 
       <div class="steps">
         <div class="step">
+          <span class="deco step-deco" data-fruit="apple" data-size="36" data-opacity="0.26" data-rotate="-6" aria-hidden="true"></span>
           <div class="step-no">STEP 01</div>
           <h3>录入基本信息</h3>
           <p>选择食品类别，粘贴配料表，按包装上的营养成分表填几个数字。</p>
         </div>
         <div class="step">
+          <span class="deco step-deco" data-fruit="cherry" data-size="36" data-opacity="0.26" data-rotate="4" aria-hidden="true"></span>
           <div class="step-no">STEP 02</div>
           <h3>逐项识别比对</h3>
           <p>系统比对知识库，高亮添加剂、算出 NRV% 与红绿灯，并检查常见致敏物质。</p>
         </div>
         <div class="step">
+          <span class="deco step-deco" data-fruit="strawberry" data-size="36" data-opacity="0.26" data-rotate="-3" aria-hidden="true"></span>
           <div class="step-no">STEP 03</div>
           <h3>带走一张摘要</h3>
           <p>得到贴纸摘要卡与综合建议，可复制文字或截图保存，下次采购直接对照。</p>
@@ -238,6 +242,12 @@
           <h3><span data-icon="book"></span>数据依据</h3>
           <p>添加剂的功能分类与限量说明依据 <b>GB 2760-2024</b> 整理（该版于 2025 年 2 月 8 日实施，替代 2014 版，脱氢乙酸钠等品种的使用范围已作调整），NRV 参考 GB 28050-2011，致敏物质按 GB 7718 的八类加亚硫酸盐；营养红绿灯阈值参考英国 FSA 前端包装标识，饮料另有一套更严格的标准。所有条目都是人工整理的教学用数据，遇到具体产品请以官方标准原文与包装标示为准。</p>
         </div>
+      </div>
+
+      <div class="about-fruit" aria-hidden="true">
+        <span class="rule-line"></span>
+        <span class="fruit-item" data-fruit="apple" data-size="24" data-opacity="0.5"></span>
+        <span class="rule-line"></span>
       </div>
 
       <p class="about-sign">
@@ -372,6 +382,7 @@
         <div class="empty-icon" data-icon="flask"></div>
         <h3>等待解读</h3>
         <p>录入信息后点「生成解读摘要」，或在右侧挑一个样例直接体验</p>
+        <div class="deco-row empty-fruit" data-fruit-row="apple,pear,orange" data-size="30" data-opacity="0.5" aria-hidden="true"></div>
       </div>
       <div id="resultContent" class="hidden"></div>
     </div>
@@ -438,6 +449,7 @@
           </div>
         </div>
         <div class="chat-messages" id="chatMessages" role="log" aria-live="polite" aria-label="问答记录">
+          <div class="deco chat-deco" data-fruit="strawberry" data-size="112" data-opacity="0.06" aria-hidden="true"></div>
           <div class="chat-msg bot">
             <div class="msg-avatar" data-icon="flask"></div>
             <div class="msg-bubble">你好，我是食安小助手。关于食品标签、添加剂、营养成分与过敏原的问题，都可以问我。也可以从下方的常见问题开始。</div>
@@ -501,6 +513,7 @@
     </div>
 
     <div class="cta">
+      <div class="deco cta-deco" data-fruit-row="apple,watermelon,cherry" data-size="58" data-opacity="0.16" aria-hidden="true"></div>
       <div>
         <h2>准备好读下一张标签了吗</h2>
         <p>把上面这些判断顺序，放进实际的解读流程里</p>

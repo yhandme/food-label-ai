@@ -1512,6 +1512,64 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--green); outline
 }
 
 /* ============================================================
+ * 水果点缀
+ * 只做视觉填充，不参与布局、不可点击、不进无障碍树
+ * ============================================================ */
+.deco {
+  position: absolute;
+  display: flex;
+  align-items: flex-end;
+  gap: 7px;
+  color: var(--green);
+  pointer-events: none;
+  user-select: none;
+}
+.deco .fruit-item,
+.deco-row .fruit-item { display: block; line-height: 0; }
+.fruit-item svg { display: block; }
+
+.deco-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 14px;
+  color: var(--green);
+  pointer-events: none;
+  user-select: none;
+}
+
+/* 首屏：摘要卡下方左侧一角小果，与右下角的小烧瓶形成左右平衡 */
+.hero-visual { position: relative; }
+.hero-deco { left: 4px; bottom: -46px; gap: 13px; }
+
+/* 三步：每张卡右上角，与 STEP 编号同一行 */
+.step { position: relative; }
+.step-deco { right: 20px; top: 16px; }
+
+/* 关于：落款上方一行小果，两侧细线收束 */
+.about-fruit {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  margin-top: 30px;
+  color: var(--green);
+}
+.about-fruit .rule-line { display: block; width: 52px; height: 1px; background: var(--border); }
+.about-fruit .fruit-item { display: block; line-height: 0; }
+
+/* 空状态：文案下方 */
+.empty-fruit { margin-top: 24px; gap: 18px; }
+
+/* 贴士页底部绿色条幅：按钮左侧的浅色贴花 */
+.cta { position: relative; overflow: hidden; }
+.cta-deco { right: 152px; bottom: 16px; color: #FFFFFF; }
+
+/* 问答：消息区的淡色水印 */
+.chat-messages { position: relative; }
+.chat-deco { right: 12px; bottom: 8px; }
+
+/* ============================================================
  * Toast
  * ============================================================ */
 .toast {
@@ -1810,4 +1868,24 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--green); outline
     text-decoration: none !important;
   }
   a[href]::after { content: "" !important; }
+}
+
+/* ============================================================
+ * 水果点缀：小屏与打印的处理
+ * ============================================================ */
+@media (max-width: 1000px) {
+  /* 首屏变成单列后卡片贴到 Hero 底部，这组水果会被裁切，直接收起 */
+  .hero-deco { display: none; }
+}
+
+@media (max-width: 820px) {
+  .cta-deco { display: none; }
+  .step-deco { right: 14px; top: 12px; }
+  .about-fruit { margin-top: 22px; }
+}
+
+@media print {
+  .deco,
+  .deco-row,
+  .about-fruit { display: none !important; }
 }

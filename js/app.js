@@ -2536,6 +2536,7 @@ document.addEventListener('DOMContentLoaded', () => {
   if (mascot) mascot.innerHTML = mascotSVG(56);
   const doodle = $('#footerDoodle');
   if (doodle) doodle.innerHTML = leavesDoodle(86);
+  renderFruitDeco(document);
 
   const statAdd = $('#statAdditives');
   if (statAdd) statAdd.textContent = ADDITIVES.length;
