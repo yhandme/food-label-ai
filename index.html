@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="食安标签通——AI 食品标签解读与添加剂科普网站。识别配料表中的添加剂，给出营养红绿灯、叶子评分与过敏原提示。">
+<title>食安标签通 · 食品标签解读与添加剂科普</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%23E8F3EC'/%3E%3Cpath d='M7 17.4c0-5.6 3.7-9.8 9.4-9.8 0 5.6-3.7 9.8-9.4 9.8z' fill='none' stroke='%233A7D44' stroke-width='1.8'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<!-- 字体异步加载：Google Fonts 访问慢时也不会卡住首屏 -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700&family=Noto+Serif+SC:wght@500;700&display=swap" media="print" onload="this.media='all'">
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700&family=Noto+Serif+SC:wght@500;700&display=swap"></noscript>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<header class="site-header">
+  <div class="container nav-inner">
+    <a href="#home" class="brand" data-nav>
+      <span class="brand-mark" data-icon="leaf"></span>
+      <span class="brand-text">食安<em>标签通</em></span>
+    </a>
+
+    <nav class="main-nav" id="mainNav">
+      <a href="#home" class="nav-link active" data-nav><span data-icon="home"></span>首页</a>
+      <a href="#reader" class="nav-link" data-nav><span data-icon="scan"></span>标签解读</a>
+      <a href="#library" class="nav-link" data-nav><span data-icon="book"></span>添加剂科普</a>
+      <a href="#assistant" class="nav-link" data-nav><span data-icon="chat"></span>问答</a>
+      <a href="#tips" class="nav-link" data-nav><span data-icon="bulb"></span>安全贴士</a>
+    </nav>
+
+    <div class="nav-right">
+      <button class="allergen-btn" id="allergenBtn" title="设置我的过敏原">
+        <span data-icon="shield"></span>
+        <span class="allergen-btn-text">我的过敏原</span>
+        <i class="allergen-dot hidden" id="allergenDot"></i>
+      </button>
+      <button class="nav-toggle" id="navToggle" aria-label="切换导航菜单">
+        <span></span><span></span><span></span>
+      </button>
+    </div>
+  </div>
+</header>
+
+<main>
+
+<!-- ==================== 首页 ==================== -->
+<section class="page active" id="home">
+  <div class="hero">
+    <div class="container hero-inner">
+      <div class="hero-content">
+        <div class="hero-eyebrow">
+          <span class="tick"></span>
+          <span class="label label-green">Food label lab · note 001</span>
+        </div>
+        <h1 class="hero-title">看懂食品标签，<br><span>让判断有据可依</span></h1>
+        <p class="hero-desc">配料表里那一串陌生名词，多数是规定了使用范围和限量的食品添加剂。把配料表贴进来、填上营养成分，就能得到一份带红绿灯、叶子评分和过敏原提示的解读摘要。</p>
+        <div class="hero-actions">
+          <a href="#reader" class="btn btn-primary" data-nav><span class="icon-inline" data-icon="scan"></span>开始解读</a>
+          <a href="#library" class="btn btn-outline" data-nav><span class="icon-inline" data-icon="book"></span>浏览科普库</a>
+        </div>
+        <div class="hero-stats">
+          <div class="stat-item"><strong class="num" id="statAdditives">29</strong><span>收录添加剂</span></div>
+          <div class="stat-item"><strong class="num" id="statCategories">11</strong><span>功能分类</span></div>
+          <div class="stat-item"><strong class="num" id="statNutrients">7</strong><span>营养素指标</span></div>
+        </div>
+      </div>
+
+      <div class="hero-visual">
+        <div class="specimen" id="specimenBody"></div>
+
+        <div class="mascot-wrap" id="heroMascot" aria-hidden="true"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 每日一贴 -->
+  <div class="container">
+    <div class="daily-band">
+      <div class="daily-band-left">
+        <span class="daily-band-icon" data-icon="bulb"></span>
+        <div>
+          <span class="label">Daily note · 每日一贴</span>
+          <strong data-tip-title>配料表前三位，决定了一包食品的“本质”</strong>
+          <p data-tip-text>配料按含量从高到低排列。如果白砂糖、果葡糖浆排在前两位，那它本质上就是一份糖。</p>
+        </div>
+      </div>
+      <div class="daily-band-right">
+        <span class="tip-tag" data-tip-tag>读标签</span>
+        <button class="mini-btn" data-tip-next>换一条<span data-icon="rotate"></span></button>
+      </div>
+    </div>
+  </div>
+
+  <div class="container">
+    <!-- 样例速览 -->
+    <div class="section">
+      <div class="section-head">
+        <div class="section-head-left">
+          <span class="label">Try it now</span>
+          <h2>手边没有包装？先用样例试试</h2>
+          <p>点任意一张卡，配料表、食品类别与营养成分会一起代入工作台</p>
+        </div>
+        <span class="head-aside mono">3 samples</span>
+      </div>
+
+      <div class="quick-grid" id="quickSamples"></div>
+    </div>
+
+    <!-- 功能 -->
+    <div class="section">
+      <div class="section-head">
+        <div class="section-head-left">
+          <span class="label">Core modules</span>
+          <h2>四个模块，覆盖从识别到判断</h2>
+          <p>识别添加剂只是第一步，能说清它是什么、营养如何、自己该不该吃才算读完一张标签</p>
+        </div>
+        <span class="head-aside mono">01 / 04</span>
+      </div>
+
+      <div class="feature-grid">
+        <a href="#reader" class="feature-card" data-nav>
+          <span class="feature-icon" data-icon="scan"></span>
+          <h3>标签智能解读</h3>
+          <p>粘贴配料表，自动标注每种添加剂的类别、用途与限量，并给出 A/B/C 级评估与逐项科普。</p>
+          <span class="feature-link">开始解读<span data-icon="arrow"></span></span>
+        </a>
+        <a href="#reader" class="feature-card" data-nav>
+          <span class="feature-icon warm" data-icon="gauge"></span>
+          <h3>营养红绿灯</h3>
+          <p>填能量、脂肪、糖、钠，得到四色指示器与 NRV% 每日参考值，另附 0.5–5 片的叶子评分。</p>
+          <span class="feature-link">填写营养<span data-icon="arrow"></span></span>
+        </a>
+        <a href="#library" class="feature-card" data-nav>
+          <span class="feature-icon" data-icon="beaker"></span>
+          <h3>添加剂科普库</h3>
+          <p>按十一类功能检索 <span id="featureAddCount">29</span> 种常见添加剂，每种都附有国际编码、常见食品、ADI 限量与科学解读。</p>
+          <span class="feature-link">进入科普库<span data-icon="arrow"></span></span>
+        </a>
+        <a href="#assistant" class="feature-card" data-nav>
+          <span class="feature-icon warm" data-icon="chat"></span>
+          <h3>问答与过敏提醒</h3>
+          <p>配料表怎么看、代糖安不安全，都可以直接提问；设置过敏原后，命中的成分会自动标红。</p>
+          <span class="feature-link">去提问<span data-icon="arrow"></span></span>
+        </a>
+      </div>
+    </div>
+
+    <!-- 三步 -->
+    <div class="section">
+      <div class="section-head">
+        <div class="section-head-left">
+          <span class="label">Procedure</span>
+          <h2>三步读完一张标签</h2>
+        </div>
+        <span class="head-aside mono">Workflow</span>
+      </div>
+
+      <div class="steps">
+        <div class="step">
+          <div class="step-no">STEP 01</div>
+          <h3>录入基本信息</h3>
+          <p>选择食品类别，粘贴配料表，按包装上的营养成分表填几个数字。</p>
+        </div>
+        <div class="step">
+          <div class="step-no">STEP 02</div>
+          <h3>逐项识别比对</h3>
+          <p>系统比对知识库，高亮添加剂、算出 NRV% 与红绿灯，并检查常见致敏物质。</p>
+        </div>
+        <div class="step">
+          <div class="step-no">STEP 03</div>
+          <h3>带走一张摘要</h3>
+          <p>得到贴纸摘要卡与综合建议，可复制文字或截图保存，下次采购直接对照。</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- FAQ -->
+    <div class="section">
+      <div class="section-head">
+        <div class="section-head-left">
+          <span class="label">Questions</span>
+          <h2>几个常被问到的问题</h2>
+        </div>
+        <span class="head-aside mono">FAQ</span>
+      </div>
+
+      <div class="faq">
+        <div class="faq-item open">
+          <button class="faq-q">这个网站的解读结果准确吗？<span data-icon="chevronDown"></span></button>
+          <div class="faq-a"><p>结果由本地规则化知识库生成：配料匹配依据 GB 2760 整理的功能分类与限量说明，营养分级参考 GB 28050 的 NRV 与公开阈值。它是一份“辅助判断”的科普工具，不是检测报告，也不能替代医生的建议。所有计算在你的浏览器里完成，输入不会被上传。</p></div>
+        </div>
+        <div class="faq-item">
+          <button class="faq-q">红绿灯的阈值是怎么定的？<span data-icon="chevronDown"></span></button>
+          <div class="faq-a"><p>脂肪（3 / 17.5 g）、糖（5 / 22.5 g）、钠（120 / 600 mg）三档参考英国 FSA 前端包装标识的每 100 g 阈值；<b>饮料另有一套更严格的标准</b>（糖 2.5 / 11.5 g、脂肪 1.5 / 8.75 g、钠 120 / 300 mg 每 100 mL），否则一瓶可乐的糖会显得“不算高”。能量一项没有国际统一标准，本站取 400 / 1200 kJ 作为参考区间，并在结果里注明。</p></div>
+        </div>
+        <div class="faq-item">
+          <button class="faq-q">叶子评分和 A/B/C 等级是一回事吗？<span data-icon="chevronDown"></span></button>
+          <div class="faq-a"><p>不是。A/B/C 只看添加剂维度（是否含严格限量或需留意的成分），叶子评分只看营养维度（能量、脂肪、糖、钠四项红绿灯，加上蛋白质与膳食纤维的加分）。一包高糖但添加剂干净的饮料，可能等级是 A、叶子却只有 3 片——两个维度分开看，结论才诚实。糖还额外按“糖密度”扣分，避免一瓶糖水因为“低脂”拿到高分。</p></div>
+        </div>
+        <div class="faq-item">
+          <button class="faq-q">我的过敏原设置会被上传吗？<span data-icon="chevronDown"></span></button>
+          <div class="faq-a"><p>不会。过敏原设置与历史记录都保存在你本机浏览器的 localStorage 里，清除浏览器数据就会消失。换设备需要重新设置。识别仅覆盖八类致敏物质加亚硫酸盐的关键词，最终请以包装上的致敏物质提示为准。</p></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================== 解读工作台 ==================== -->
+<section class="page" id="reader">
+  <div class="container">
+    <div class="section-head">
+      <div class="section-head-left">
+        <span class="label">Label workbench</span>
+        <h2>标签解读工作台</h2>
+        <p>选类别、贴配料、填营养，生成一张可以带走的解读摘要</p>
+      </div>
+      <span class="head-aside mono">Local analysis</span>
+    </div>
+
+    <div class="bench">
+      <div class="bench-input">
+
+        <div class="bench-block">
+          <div class="bench-block-head">
+            <span class="step-badge">01</span>
+            <h3>这是什么食品</h3>
+            <span class="bench-hint" id="categoryNote">选择类别后，会给出这一类食品的重点关注项</span>
+          </div>
+          <div class="cat-chips" id="foodCategories"></div>
+        </div>
+
+        <div class="bench-block">
+          <div class="bench-block-head">
+            <span class="step-badge">02</span>
+            <h3>配料表</h3>
+            <span class="bench-hint">粘贴包装上的文字，标点不用管</span>
+          </div>
+          <div class="label-tools">
+            <button class="mini-btn" id="pasteBtn"><span data-icon="copy"></span>粘贴</button>
+            <button class="mini-btn" id="tidyBtn"><span data-icon="list"></span>整理格式</button>
+            <button class="mini-btn" id="demoFillBtn"><span data-icon="sparkles"></span>试试火腿肠</button>
+          </div>
+          <textarea id="labelInput" placeholder="例如：配料：猪肉、鸡肉、水、食用盐、白砂糖、亚硝酸钠、山梨酸钾、卡拉胶……" spellcheck="false"></textarea>
+
+          <div class="preview-box">
+            <div class="preview-head">
+              <span class="label">配料表小助手</span>
+              <span class="preview-count" id="previewCount"></span>
+            </div>
+            <div class="preview-tags" id="ingredientPreview">
+              <span class="preview-hint">识别结果会显示在这里</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="bench-block">
+          <div class="bench-block-head">
+            <span class="step-badge">03</span>
+            <h3>营养成分</h3>
+            <span class="bench-hint" id="nutritionBasis">每 100 g</span>
+          </div>
+          <div class="nut-grid" id="nutritionGrid"></div>
+          <div class="nut-foot">
+            <span id="nutritionSummary">尚未填写</span>
+            <span class="muted">没填全也可以，红绿灯只用已填项</span>
+          </div>
+        </div>
+
+        <div class="bench-block">
+          <div class="bench-block-head">
+            <span class="step-badge">04</span>
+            <h3>添加剂</h3>
+            <button class="mini-btn accent" id="addAdditiveBtn"><span data-icon="plus"></span>添加</button>
+          </div>
+          <div class="add-chips" id="additiveChips">
+            <p class="chips-empty">粘贴配料表后自动识别，也可以从知识库里手动挑选</p>
+          </div>
+        </div>
+
+        <div class="bench-actions">
+          <button class="btn btn-primary btn-block" id="analyzeBtn">
+            <span class="icon-inline" data-icon="sparkles"></span>生成解读摘要
+          </button>
+          <button class="btn btn-ghost" id="clearBtn">清空</button>
+        </div>
+
+        <div class="privacy-note">
+          <span data-icon="lock"></span>分析在浏览器本地完成，输入不会上传
+        </div>
+      </div>
+
+      <aside class="bench-side">
+        <div class="side-panel">
+          <div class="side-panel-head">
+            <span class="label">Quick fill</span>
+            <h3>样例一键填充</h3>
+          </div>
+          <div class="sample-list" id="sampleList"></div>
+          <p class="side-note">填充后配料表、类别与营养成分会一起带入</p>
+        </div>
+
+        <div class="side-panel cream">
+          <div class="side-panel-head">
+            <span class="label">Daily note</span>
+            <h3>每日一贴</h3>
+          </div>
+          <div class="daily-tip">
+            <span class="tip-tag" data-tip-tag>读标签</span>
+            <strong data-tip-title>配料表前三位，决定了一包食品的“本质”</strong>
+            <p data-tip-text>配料按含量从高到低排列。如果白砂糖、果葡糖浆排在前两位，那它本质上就是一份糖。</p>
+          </div>
+          <button class="mini-btn" data-tip-next>换一条<span data-icon="rotate"></span></button>
+        </div>
+
+        <div class="side-panel">
+          <div class="side-panel-head">
+            <span class="label">My allergens</span>
+            <h3>我的过敏原</h3>
+          </div>
+          <div class="tag-row" data-allergen-list></div>
+          <p class="side-note">勾选后，解读结果里命中的成分会自动标红，并在摘要卡上提示。</p>
+          <button class="mini-btn" id="allergenBtn3">去设置<span data-icon="arrow"></span></button>
+        </div>
+      </aside>
+    </div>
+
+    <div class="result-area" id="resultPanel">
+      <div class="empty-state" id="emptyState">
+        <div class="empty-icon" data-icon="flask"></div>
+        <h3>等待解读</h3>
+        <p>录入信息后点「生成解读摘要」，或在右侧挑一个样例直接体验</p>
+      </div>
+      <div id="resultContent" class="hidden"></div>
+    </div>
+
+    <div class="history-panel">
+      <div class="history-head">
+        <h3><span data-icon="history"></span>历史记录<em id="historyCount">暂无</em></h3>
+        <button class="link-btn" id="clearHistoryBtn">清空历史</button>
+      </div>
+      <div class="history-list" id="historyList"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================== 科普库 ==================== -->
+<section class="page" id="library">
+  <div class="container">
+    <div class="section-head">
+      <div class="section-head-left">
+        <span class="label">Additive library</span>
+        <h2>食品添加剂科普库</h2>
+        <p>按功能分类查询，了解每一种的用途、限量、致敏提示与注意事项</p>
+      </div>
+      <span class="head-aside mono" id="libraryAside">29 entries</span>
+    </div>
+
+    <div class="library-toolbar">
+      <div class="search-box">
+        <span data-icon="search"></span>
+        <input type="text" id="searchInput" placeholder="搜索名称、英文名或 INS 编码">
+      </div>
+      <div class="filter-chips" id="filterChips"></div>
+    </div>
+
+    <div class="library-count" id="libraryCount"></div>
+    <div class="additive-grid" id="additiveGrid"></div>
+    <div class="no-result hidden" id="noResult">
+      <div class="empty-icon" data-icon="search"></div>
+      <h3>没有找到相关添加剂</h3>
+      <p>试试更换关键词或选择其他分类</p>
+    </div>
+  </div>
+</section>
+
+<!-- ==================== 问答 ==================== -->
+<section class="page" id="assistant">
+  <div class="container">
+    <div class="section-head">
+      <div class="section-head-left">
+        <span class="label">Assistant</span>
+        <h2>食品安全问答</h2>
+        <p>关于配料表、添加剂与营养标签的疑问，可以直接提问</p>
+      </div>
+      <span class="head-aside mono">Knowledge-based</span>
+    </div>
+
+    <div class="chat-layout">
+      <div class="chat-card">
+        <div class="chat-head">
+          <div class="chat-avatar" data-icon="flask"></div>
+          <div>
+            <h3>食安小助手</h3>
+            <span class="chat-status"><i></i>在线 · 基于科普知识库</span>
+          </div>
+        </div>
+        <div class="chat-messages" id="chatMessages">
+          <div class="chat-msg bot">
+            <div class="msg-avatar" data-icon="flask"></div>
+            <div class="msg-bubble">你好，我是食安小助手。关于食品标签、添加剂、营养成分与过敏原的问题，都可以问我。也可以从下方的常见问题开始。</div>
+          </div>
+        </div>
+        <div class="quick-qs" id="quickQuestions"></div>
+        <div class="chat-input">
+          <input type="text" id="chatInput" placeholder="输入你的问题，例如：NRV% 是什么意思">
+          <button class="btn btn-primary" id="sendBtn"><span class="icon-inline" data-icon="send"></span>发送</button>
+        </div>
+      </div>
+
+      <div class="chat-side">
+        <div class="side-card">
+          <h3><span data-icon="shield"></span>我的过敏原</h3>
+          <div class="tag-row" data-allergen-list></div>
+          <button class="mini-btn" id="allergenBtn2">去设置<span data-icon="arrow"></span></button>
+        </div>
+        <div class="side-card">
+          <h3><span data-icon="bulb"></span>可以这样提问</h3>
+          <ul>
+            <li>苯甲酸钠是什么，安全吗</li>
+            <li>无糖饮料里的甜味剂能不能喝</li>
+            <li>NRV% 到底怎么读</li>
+            <li>配料表里的过敏原怎么识别</li>
+          </ul>
+        </div>
+        <div class="side-card notice">
+          <h3><span data-icon="info"></span>免责声明</h3>
+          <p>回答基于公开科普资料整理，仅供学习参考，不构成医疗建议或消费指导。如有健康疑虑，请咨询专业医生或营养师。</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================== 贴士 ==================== -->
+<section class="page" id="tips">
+  <div class="container">
+    <div class="section-head">
+      <div class="section-head-left">
+        <span class="label">Checklist</span>
+        <h2>逛超市时的六个习惯</h2>
+        <p>不需要记住化学式，记住这几个看标签的顺序就够了</p>
+      </div>
+      <span class="head-aside mono">06 tips</span>
+    </div>
+
+    <div class="tips-grid" id="tipsGrid"></div>
+
+    <div class="section tip-section">
+      <div class="section-head">
+        <div class="section-head-left">
+          <span class="label">All notes</span>
+          <h2>每日一贴合集</h2>
+          <p>十二条读标签的小知识，按需翻看</p>
+        </div>
+        <span class="head-aside mono">12 notes</span>
+      </div>
+      <div class="tip-list" id="tipList"></div>
+    </div>
+
+    <div class="cta">
+      <div>
+        <h2>准备好读下一张标签了吗</h2>
+        <p>把上面这些判断顺序，放进实际的解读流程里</p>
+      </div>
+      <a href="#reader" class="btn btn-light" data-nav><span class="icon-inline" data-icon="scan"></span>开始解读</a>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<div class="modal-overlay hidden" id="modalOverlay">
+  <div class="modal" role="dialog" aria-modal="true" aria-label="详情">
+    <button class="modal-close" id="modalClose" aria-label="关闭" data-icon="close"></button>
+    <div id="modalBody"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<footer class="site-footer">
+  <div class="container footer-inner">
+    <div class="footer-brand">
+      <div class="brand">
+        <span class="brand-mark" data-icon="leaf"></span>
+        <span class="brand-text">食安<em>标签通</em></span>
+      </div>
+      <p>AI 食品标签解读与添加剂科普网站<br>数据参考 GB 2760-2014、GB 28050-2011 等公开标准整理</p>
+      <div class="footer-doodle" id="footerDoodle" aria-hidden="true"></div>
+    </div>
+    <div class="footer-cols">
+      <div>
+        <h4>Navigate</h4>
+        <a href="#reader" data-nav>标签解读</a>
+        <a href="#library" data-nav>添加剂科普</a>
+        <a href="#assistant" data-nav>食品安全问答</a>
+        <a href="#tips" data-nav>安全贴士</a>
+      </div>
+      <div>
+        <h4>Disclaimer</h4>
+        <p>本站内容仅供科普学习，不构成医疗或消费建议。评估结果由规则化知识库生成，不等同于权威检测结论。过敏原识别不能替代专业诊断。</p>
+      </div>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <div class="container">© 2026 食安标签通 · 《人工智能基础与应用》课程作品</div>
+  </div>
+</footer>
+
+<script src="js/icons.js"></script>
+<script src="js/data.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
