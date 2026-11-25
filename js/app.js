@@ -155,7 +155,27 @@ function additiveAliases(add) {
   const names = [normalizeAdditiveName(add.name)];
   const m = String(add.name).match(/[（(]([^）)]+)[）)]/);
   if (m) names.push(m[1].trim().toUpperCase());
+  // 俗称、旧名、英文缩写：标签上的写法未必和标准名称一字不差
+  (add.alias || []).forEach(a => {
+    const n = normalizeAdditiveName(a);
+    if (n) names.push(n);
+  });
   return names.filter(Boolean);
+}
+
+// 从「E330」「INS 330」「防腐剂（202）」里取出 INS 编码
+function insCodeOf(text) {
+  const s = String(text).toUpperCase().replace(/\s+/g, '');
+  const m = s.match(/^(?:INS|E)?(\d{3,4}[A-Z]?)$/) || s.match(/[（(](?:INS|E)?(\d{3,4}[A-Z]?)[）)]/);
+  return m ? m[1] : '';
+}
+
+function findByIns(text) {
+  const code = insCodeOf(text);
+  if (!code) return undefined;
+  return ADDITIVES.find(add =>
+    String(add.ins).toUpperCase().split('+').map(x => x.trim()).indexOf(code) !== -1
+  );
 }
 
 function findAdditiveForIngredient(ing) {
@@ -169,6 +189,13 @@ function findAdditiveForIngredient(ing) {
     String(add.en).toUpperCase() === target
   );
   if (exact) return exact;
+
+  // GB 7718 允许用「功能类别 + INS 编码」标示，标签上常见 E968、防腐剂（202）、甜味剂(955)
+  const byIns = findByIns(ing);
+  if (byIns) return byIns;
+
+  // E 编号但知识库没有：明确标为「未收录」，好过静默丢掉
+  if (/^E\d{3,4}[A-Z]?$/.test(target)) return customAdditive(ing.trim());
 
   // 再做包含匹配，但只允许 4 字以上的名称，避免短名误伤
   return ADDITIVES.find(add =>
@@ -2369,6 +2396,8 @@ document.addEventListener('DOMContentLoaded', () => {
   if (statNut) statNut.textContent = NUTRIENTS.length;
   const featureCount = $('#featureAddCount');
   if (featureCount) featureCount.textContent = ADDITIVES.length;
+  const featureCat = $('#featureCatCount');
+  if (featureCat) featureCat.textContent = CATEGORIES.length - 1;
 
   initNavigation();
   initFoodCategories();
