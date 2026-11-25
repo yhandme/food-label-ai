@@ -14,6 +14,7 @@
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
+<a class="skip-link" href="#main">跳到主要内容</a>
 
 <noscript>
   <div class="noscript-bar">
@@ -50,7 +51,7 @@
   </div>
 </header>
 
-<main>
+<main id="main">
 
 <!-- ==================== 首页 ==================== -->
 <section class="page active" id="home">
@@ -400,7 +401,7 @@
     <div class="library-toolbar">
       <div class="search-box">
         <span data-icon="search"></span>
-        <input type="text" id="searchInput" placeholder="搜索名称、英文名或 INS 编码">
+        <input type="text" id="searchInput" placeholder="搜名称、INS 编码或功能类别，如「防腐剂」「E330」" aria-label="搜索添加剂">
       </div>
       <div class="filter-chips" id="filterChips"></div>
     </div>
@@ -436,7 +437,7 @@
             <span class="chat-status"><i></i>在线 · 基于科普知识库</span>
           </div>
         </div>
-        <div class="chat-messages" id="chatMessages">
+        <div class="chat-messages" id="chatMessages" role="log" aria-live="polite" aria-label="问答记录">
           <div class="chat-msg bot">
             <div class="msg-avatar" data-icon="flask"></div>
             <div class="msg-bubble">你好，我是食安小助手。关于食品标签、添加剂、营养成分与过敏原的问题，都可以问我。也可以从下方的常见问题开始。</div>
@@ -518,7 +519,7 @@
   </div>
 </div>
 
-<div class="toast" id="toast"></div>
+<div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
 
 <footer class="site-footer">
   <div class="container footer-inner">

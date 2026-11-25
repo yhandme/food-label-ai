@@ -73,6 +73,29 @@ button { cursor: pointer; border: none; background: none; }
 ul { list-style: none; }
 .hidden { display: none !important; }
 a:focus-visible, button:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; border-radius: 6px; }
+/* 卡片、标签、贴纸卡现在也能用 Tab 落上去了，聚焦时必须看得见 */
+[role="button"]:focus-visible { outline: 2px solid var(--green); outline-offset: 3px; border-radius: 8px; }
+
+/* 键盘用户跳过导航直达内容，平时藏在视口外 */
+.skip-link {
+  position: fixed;
+  top: 10px;
+  left: 10px;
+  z-index: 400;
+  padding: 9px 16px;
+  border-radius: 8px;
+  background: var(--green);
+  color: #FFFFFF;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  transform: translateY(-200%);
+  transition: transform 0.2s ease;
+}
+.skip-link:focus { transform: translateY(0); }
+
+/* 清空历史的二次确认态 */
+.link-btn.is-danger { color: #B4483F; font-weight: 600; }
 .muted { color: var(--faint); }
 .small { font-size: 12px; }
 
@@ -901,7 +924,7 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--green); outline
 .nrv-val em { font-style: normal; font-size: 10px; color: var(--faint); margin-left: 2px; }
 .nrv-bar { height: 6px; border-radius: 3px; background: var(--border-soft); overflow: hidden; }
 .nrv-bar i { display: block; height: 100%; border-radius: 3px; }
-.nrv-pct { text-align: right; font-size: 11px; }
+.nrv-pct { text-align: right; font-size: 11px; white-space: nowrap; overflow: hidden; }
 .nrv-note { margin-top: 10px; font-size: 10px; color: var(--faint); line-height: 1.7; }
 
 /* 配料标签 */
@@ -1697,6 +1720,7 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--green); outline
   .nav-toggle,
   .allergen-btn,
   .toast,
+  .skip-link,
   .modal,
   .modal-backdrop,
   .page:not(.active),

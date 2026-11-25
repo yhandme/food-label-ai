@@ -20,6 +20,24 @@ const state = {
 const $ = (sel, root) => (root || document).querySelector(sel);
 const $$ = (sel, root) => Array.from((root || document).querySelectorAll(sel));
 
+// 卡片、标签这类可点击的是 div/span，键盘用 Tab 根本落不到上面。
+// 统一补上 role 与 tabindex，并把 Enter / 空格接成点击。
+function activateOn(el, fn) {
+  if (!el) return;
+  if (el.tagName !== 'BUTTON' && el.tagName !== 'A') {
+    el.setAttribute('role', 'button');
+    if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '0');
+  }
+  el.addEventListener('click', fn);
+  el.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') {
+      e.preventDefault();
+      e.stopPropagation();
+      fn(e);
+    }
+  });
+}
+
 /* ============================================================
  * 本地存储
  * ============================================================ */
@@ -109,7 +127,10 @@ function navigateTo(pageId, updateHash = true, keepScroll = false) {
   $('#' + pageId).classList.add('active');
 
   $$('.nav-link').forEach(link => {
-    link.classList.toggle('active', link.getAttribute('href') === '#' + pageId);
+    const on = link.getAttribute('href') === '#' + pageId;
+    link.classList.toggle('active', on);
+    if (on) link.setAttribute('aria-current', 'page');
+    else link.removeAttribute('aria-current');
   });
 
   const nav = $('#mainNav');
@@ -134,15 +155,20 @@ function parseIngredients(text) {
   clean = clean.replace(/[。．]\s*$/, '');
 
   // 括号同样是分隔方式：酱油（含小麦、大豆）、食品添加剂（山梨酸钾、亚硝酸钠）
-  return clean
+  const parts = clean
     .split(/[、,，;；\n\r（）()【】[\]]+/)
     .map(p => p
       .trim()
       .replace(/^[0-9]+[.、)]\s*/, '')
       .replace(/^[。．.；;：:、\s]+/, '')
+      // 括号内常写「含小麦、大豆」，拆开后「含」只是引导词，不该单独成为一项配料
+      .replace(/^(?:其中包括|其中含有|其中包括有|包括|含有|包含|添加有|添加|含)\s*/, '')
       .replace(/[。．.；;：:、\s]+$/, '')
       .trim())
-    .filter(p => p && p.length < 30 && NON_INGREDIENT.indexOf(p) === -1);
+    .filter(p => p && p.length < 50 && NON_INGREDIENT.indexOf(p) === -1);
+
+  // 括号里被拆出来的「配料表」「食品添加剂」这类标题词同样要挡掉
+  return parts;
 }
 
 // 名称归一化：去掉括号内的俗称，使「碳酸氢钠（小苏打）」可被「碳酸氢钠」命中
@@ -218,7 +244,9 @@ function calculateRisk(additives, totalIngredients) {
 
   additives.forEach(add => {
     switch (add.safety) {
-      case 'safe': safeCount++; score -= 3; break;
+      // 安全性良好的添加剂在规定用量下没有扣分依据，
+      // 这里扣分会让「A 整体良好」配上一个 70 分，自相矛盾
+      case 'safe': safeCount++; break;
       case 'caution': cautionCount++; score -= 13; break;
       case 'alert': alertCount++; score -= 26; break;
       default: unknownCount++; score -= 8; break;
@@ -525,7 +553,7 @@ function renderAdditiveChips() {
   });
 
   $$('.add-chip.is-auto', box).forEach(el => {
-    el.addEventListener('click', () => openAdditiveModal(el.dataset.additive));
+    activateOn(el, () => openAdditiveModal(el.dataset.additive));
   });
 }
 
@@ -831,15 +859,19 @@ function buildResult() {
 }
 
 // 三段条的宽度按实际条目数分配，否则「2 良好 1 留意」和「1 良好 1 留意 1 关注」看起来一样
+// 只渲染有条目的分段，否则空段会变成一排等宽灰条，和「未收录 1」的统计对不上
 function segBarHTML(risk) {
   const segs = [
     { n: risk.safeCount, c: '#3A7D44' },
     { n: risk.cautionCount, c: '#C08A2E' },
-    { n: risk.alertCount, c: '#B4483F' }
-  ];
-  return segs.map(s =>
-    `<span style="flex:${s.n > 0 ? s.n : 0.4};background:${s.n > 0 ? s.c : 'var(--border-soft)'}"></span>`
-  ).join('');
+    { n: risk.alertCount, c: '#B4483F' },
+    { n: risk.unknownCount, c: '#9AA8A0' }
+  ].filter(s => s.n > 0);
+
+  // 一条都没识别出来时保留一条整宽浅灰，色条不会凭空消失让标题跳位
+  if (!segs.length) return '<span style="flex:1;background:var(--border-soft)"></span>';
+
+  return segs.map(s => `<span style="flex:${s.n};background:${s.c}"></span>`).join('');
 }
 
 function leafIcons(score, size) {
@@ -1292,12 +1324,14 @@ function nrvSectionHTML(r) {
   const rows = r.nut.marks.filter(m => m.value != null).map(m => {
     const lv = LIGHT_LEVELS[m.light] || LIGHT_LEVELS.none;
     const pct = m.pct == null ? 0 : m.pct;
+    // 四位以上的百分比会把 48px 的单元格撑破，超出就收口显示
+    const pctText = pct > 999 ? '>999' : pct;
     return `
       <div class="nrv-row">
         <span class="nrv-name"><span data-icon="${m.nutrient.icon}"></span>${m.nutrient.name}</span>
-        <span class="nrv-val mono">${m.value}<em>${m.nutrient.unit}</em></span>
+        <span class="nrv-val mono" title="${m.value}${m.nutrient.unit}">${m.value}<em>${m.nutrient.unit}</em></span>
         <span class="nrv-bar"><i style="width:${Math.min(100, pct)}%;background:${lv.dot}"></i></span>
-        <span class="nrv-pct mono" style="color:${lv.text}">${pct}%</span>
+        <span class="nrv-pct mono" style="color:${lv.text}" title="NRV ${pctText}%">${pctText}%</span>
       </div>`;
   }).join('');
 
@@ -1554,11 +1588,14 @@ function renderResult(r) {
   renderIcons(box);
 
   $$('[data-additive]', box).forEach(el => {
-    el.addEventListener('click', () => openAdditiveModal(el.dataset.additive));
+    activateOn(el, () => openAdditiveModal(el.dataset.additive));
   });
 
   const sticker = $('.sticker', box);
-  if (sticker) sticker.addEventListener('click', () => copyText(buildSummaryText(r), '摘要已复制'));
+  if (sticker) {
+    sticker.setAttribute('aria-label', '贴纸摘要卡，回车复制摘要');
+    activateOn(sticker, () => copyText(buildSummaryText(r), '摘要已复制'));
+  }
 
   const saveSticker = $('#saveStickerBtn');
   if (saveSticker) saveSticker.addEventListener('click', () => exportSticker(r));
@@ -1723,14 +1760,38 @@ function pushHistory(r) {
   renderHistory();
 }
 
+// 清空历史是不可撤销的，一下点掉太危险，改成连点两次确认
+let historyClearArmed = false;
+let historyClearTimer = null;
+
 function renderHistory() {
   const box = $('#historyList');
   if (!box) return;
 
   const clear = $('#clearHistoryBtn');
   if (clear) {
+    if (historyClearArmed) {
+      clear.textContent = '再点一次清空';
+      clear.classList.add('is-danger');
+    } else {
+      clear.textContent = '清空历史';
+      clear.classList.remove('is-danger');
+    }
+
     clear.onclick = () => {
       if (!state.history.length) { toast('还没有历史记录'); return; }
+      if (!historyClearArmed) {
+        historyClearArmed = true;
+        renderHistory();
+        clearTimeout(historyClearTimer);
+        historyClearTimer = setTimeout(() => {
+          historyClearArmed = false;
+          renderHistory();
+        }, 4000);
+        return;
+      }
+      clearTimeout(historyClearTimer);
+      historyClearArmed = false;
       state.history = [];
       Store.write(Store.HISTORY, state.history);
       renderHistory();
@@ -1918,15 +1979,25 @@ function initLibrary() {
   renderLibrary();
 }
 
+// 搜索用的匹配字段：名称、英文名、INS、功能类别、用途、俗称、常见食品
+// 少一项就会出现「搜『防腐剂』0 条结果，但筛选按钮上明明写着防腐剂」这种尴尬
+function searchHaystack(add) {
+  return [
+    add.name,
+    add.en,
+    add.ins,
+    categoryNameOf(add),
+    add.usage,
+    (add.alias || []).join(' '),
+    (add.foods || []).join(' ')
+  ].join(' ').toLowerCase();
+}
+
 function renderLibrary() {
+  const kw = state.searchKeyword;
   const list = ADDITIVES.filter(add => {
     const catOk = state.activeCategory === 'all' || add.category === state.activeCategory;
-    const kw = state.searchKeyword;
-    const kwOk = !kw ||
-      add.name.toLowerCase().includes(kw) ||
-      add.en.toLowerCase().includes(kw) ||
-      add.ins.includes(kw) ||
-      add.foods.some(f => f.includes(kw));
+    const kwOk = !kw || searchHaystack(add).indexOf(kw) !== -1;
     return catOk && kwOk;
   });
 
@@ -1945,7 +2016,7 @@ function renderLibrary() {
   $('#noResult').classList.add('hidden');
 
   grid.innerHTML = list.map(add => `
-    <div class="additive-card" data-additive="${add.id}">
+    <div class="additive-card" data-additive="${add.id}" aria-label="查看 ${escapeAttr(add.name)} 的详细说明">
       <div class="ac-top">
         <div>
           <div class="ac-icon" data-icon="${categoryIconOf(add)}"></div>
@@ -1967,7 +2038,7 @@ function renderLibrary() {
   renderIcons(grid);
 
   $$('[data-additive]', grid).forEach(card => {
-    card.addEventListener('click', () => openAdditiveModal(card.dataset.additive));
+    activateOn(card, () => openAdditiveModal(card.dataset.additive));
   });
 }
 
@@ -2031,8 +2102,18 @@ function openAdditiveModal(id) {
 /* ============================================================
  * 弹窗
  * ============================================================ */
+// 弹窗打开时记住焦点来源，关闭后还回去；
+// 不处理的话键盘用户 Tab 一下就跑回背后的页面上了
+let modalReturnFocus = null;
+
+const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])';
+
 function openModal(html) {
   const body = $('#modalBody');
+  const overlay = $('#modalOverlay');
+  if (!body || !overlay) return;
+
+  modalReturnFocus = document.activeElement;
   body.innerHTML = html;
   renderIcons(body);
 
@@ -2040,13 +2121,51 @@ function openModal(html) {
   const modal = $('.modal');
   if (modal) modal.scrollTop = 0;
 
-  $('#modalOverlay').classList.remove('hidden');
+  overlay.classList.remove('hidden');
   document.body.style.overflow = 'hidden';
+
+  // 焦点移入弹窗：优先第一个可聚焦控件，没有就落在弹窗容器上
+  const first = $('.modal ' + FOCUSABLE.split(',').map(s => s.trim()).join(', .modal '), overlay);
+  const target = first || $('.modal', overlay);
+  if (target) {
+    if (!target.hasAttribute('tabindex') && target.tagName !== 'BUTTON') target.setAttribute('tabindex', '-1');
+    target.focus({ preventScroll: true });
+  }
 }
 
 function closeModal() {
-  $('#modalOverlay').classList.add('hidden');
+  const overlay = $('#modalOverlay');
+  if (!overlay || overlay.classList.contains('hidden')) return;
+
+  overlay.classList.add('hidden');
   document.body.style.overflow = '';
+
+  if (modalReturnFocus && modalReturnFocus !== document.body && document.contains(modalReturnFocus)) {
+    modalReturnFocus.focus({ preventScroll: true });
+  } else if (document.activeElement && overlay.contains(document.activeElement)) {
+    // 没有可靠的归还目标时，别把焦点留在已隐藏的弹窗里
+    document.activeElement.blur();
+  }
+  modalReturnFocus = null;
+}
+
+// Tab 在弹窗内循环，别跑到背景页面去
+function trapModalFocus(e) {
+  const overlay = $('#modalOverlay');
+  if (!overlay || overlay.classList.contains('hidden') || e.key !== 'Tab') return;
+
+  const items = $$(FOCUSABLE, overlay).filter(el => el.offsetParent !== null);
+  if (!items.length) return;
+
+  const first = items[0];
+  const last = items[items.length - 1];
+  if (e.shiftKey && document.activeElement === first) {
+    e.preventDefault();
+    last.focus();
+  } else if (!e.shiftKey && document.activeElement === last) {
+    e.preventDefault();
+    first.focus();
+  }
 }
 
 /* ============================================================
@@ -2087,11 +2206,13 @@ function initChat() {
     input.value = '';
   });
 
-  $('#chatInput').addEventListener('keypress', (e) => {
-    if (e.key === 'Enter') {
-      sendMessage(e.target.value.trim());
-      e.target.value = '';
-    }
+  $('#chatInput').addEventListener('keydown', (e) => {
+    // 中文输入法选字时按 Enter 也会触发 keydown，
+    // 不判断 isComposing 就会把拼音当成问题发出去
+    if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229) return;
+    e.preventDefault();
+    sendMessage(e.target.value.trim());
+    e.target.value = '';
   });
 }
 
@@ -2152,41 +2273,64 @@ function renderMarkdown(text) {
     .replace(/\n/g, '<br>');
 }
 
+// 问答应答要排队：之前每个提问各自 setTimeout 随机延迟，
+// 连发三条时后发的可能先答，问题和答案会对不上号。
+// 现在把回答插回「它自己那条提问」的下面，中间夹着别的问题也不会串位。
+const chatQueue = [];
+let chatBusy = false;
+
+function appendChatMsg(role, innerHTML, afterEl) {
+  const messages = $('#chatMessages');
+  if (!messages) return null;
+  const el = document.createElement('div');
+  el.className = 'chat-msg ' + role;
+  el.innerHTML = `
+    <div class="msg-avatar" data-icon="${role === 'user' ? 'user' : 'flask'}"></div>
+    <div class="msg-bubble">${innerHTML}</div>`;
+
+  if (afterEl && afterEl.parentNode === messages) afterEl.insertAdjacentElement('afterend', el);
+  else messages.appendChild(el);
+
+  renderIcons(el);
+  messages.scrollTop = messages.scrollHeight;
+  return el;
+}
+
 function sendMessage(text) {
-  if (!text) return;
+  const q = String(text || '').trim();
+  if (!q) return;
+
+  const anchor = appendChatMsg('user', escapeHTML(q));
+  chatQueue.push({ text: q, anchor });
+  pumpChat();
+}
+
+function pumpChat() {
+  if (chatBusy || !chatQueue.length) return;
+  chatBusy = true;
 
   const messages = $('#chatMessages');
-
-  const userMsg = document.createElement('div');
-  userMsg.className = 'chat-msg user';
-  userMsg.innerHTML = `
-    <div class="msg-avatar" data-icon="user"></div>
-    <div class="msg-bubble">${escapeHTML(text)}</div>`;
-  messages.appendChild(userMsg);
-  renderIcons(userMsg);
+  const { text: q, anchor } = chatQueue.shift();
 
   const typing = document.createElement('div');
-  typing.className = 'chat-msg bot';
-  typing.id = 'typingIndicator';
+  typing.className = 'chat-msg bot chat-typing';
+  typing.setAttribute('aria-hidden', 'true');
   typing.innerHTML = `
     <div class="msg-avatar" data-icon="flask"></div>
     <div class="msg-bubble typing">正在检索知识库<i></i><i></i><i></i></div>`;
-  messages.appendChild(typing);
+
+  if (anchor && anchor.parentNode === messages) anchor.insertAdjacentElement('afterend', typing);
+  else messages.appendChild(typing);
+
   renderIcons(typing);
   messages.scrollTop = messages.scrollHeight;
 
   setTimeout(() => {
     typing.remove();
-    const answer = findAnswer(text);
-    const botMsg = document.createElement('div');
-    botMsg.className = 'chat-msg bot';
-    botMsg.innerHTML = `
-      <div class="msg-avatar" data-icon="flask"></div>
-      <div class="msg-bubble">${renderMarkdown(answer)}</div>`;
-    messages.appendChild(botMsg);
-    renderIcons(botMsg);
-    messages.scrollTop = messages.scrollHeight;
-  }, 480 + Math.random() * 300);
+    appendChatMsg('bot', renderMarkdown(findAnswer(q)), anchor);
+    chatBusy = false;
+    pumpChat();
+  }, 420);
 }
 
 /* ============================================================
@@ -2266,16 +2410,21 @@ function initFaq() {
 
     if (item.classList.contains('open')) body.style.maxHeight = body.scrollHeight + 'px';
 
+    head.setAttribute('aria-expanded', item.classList.contains('open') ? 'true' : 'false');
+
     head.addEventListener('click', () => {
       const wasOpen = item.classList.contains('open');
       items.forEach(i => {
         i.classList.remove('open');
         const b = $('.faq-a', i);
         if (b) b.style.maxHeight = '0px';
+        const q = $('.faq-q', i);
+        if (q) q.setAttribute('aria-expanded', 'false');
       });
       if (!wasOpen) {
         item.classList.add('open');
         body.style.maxHeight = body.scrollHeight + 'px';
+        head.setAttribute('aria-expanded', 'true');
       }
     });
   });
@@ -2439,5 +2588,6 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') closeModal();
+    trapModalFocus(e);
   });
 });
