@@ -1982,10 +1982,15 @@ function initLibrary() {
 // 搜索用的匹配字段：名称、英文名、INS、功能类别、用途、俗称、常见食品
 // 少一项就会出现「搜『防腐剂』0 条结果，但筛选按钮上明明写着防腐剂」这种尴尬
 function searchHaystack(add) {
+  /* 同时收录裸编码（330）与带前缀写法（E330 / INS 330），
+     否则搜索框提示里写的「E330」会搜不到东西 */
+  const ins = String(add.ins || '').toLowerCase();
   return [
     add.name,
     add.en,
     add.ins,
+    ins ? `e${ins}` : '',
+    ins ? `ins${ins}` : '',
     categoryNameOf(add),
     add.usage,
     (add.alias || []).join(' '),
@@ -1995,9 +2000,12 @@ function searchHaystack(add) {
 
 function renderLibrary() {
   const kw = state.searchKeyword;
+  /* 「INS 330」「E 330」这类带空格的写法，去掉空格再匹配一次 */
+  const kwTight = kw.replace(/[\s\-–—]+/g, '');
   const list = ADDITIVES.filter(add => {
     const catOk = state.activeCategory === 'all' || add.category === state.activeCategory;
-    const kwOk = !kw || searchHaystack(add).indexOf(kw) !== -1;
+    const hay = searchHaystack(add);
+    const kwOk = !kw || hay.indexOf(kw) !== -1 || (kwTight !== kw && hay.indexOf(kwTight) !== -1);
     return catOk && kwOk;
   });
 
