@@ -5,3 +5,8 @@
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# 报告等个人交付物，不进公开站点仓库
+实验报告*.docx
+AI协作与迭代记录*.docx
+AI协作与迭代记录*.pdf
