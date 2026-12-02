@@ -22,8 +22,10 @@
 
   /* 文字 */
   --ink: #1E2A22;
-  --muted: #55655B;   /* 5.8:1 于暖白底，正文与说明 */
-  --faint: #6F8075;   /* 4.0:1，仅用于 10–12px 的辅助信息 */
+  --muted: #55655B;   /* 5.9:1 于暖白底，正文与说明 */
+  /* 辅助文字只有 10–12px，4.5:1 是硬线：这一档在暖白 / 白 / 米黄 / 灰蓝
+     四种底色上分别是 4.8 / 5.0 / 4.5 / 4.6，都过线，又明显轻于 --muted */
+  --faint: #63736A;
 
   /* 线条 */
   --border: #E5E9E1;
@@ -1890,6 +1892,7 @@ body.is-touch .is-desktop-only { display: none; }
   .cmp-persona,
   .cmp-grid,
   .cmp-actions,
+  .cmp-stale,
   .cmp-tip {
     display: none !important;
   }
@@ -2140,6 +2143,18 @@ body.is-touch .is-desktop-only { display: none; }
 
 .cmp-actions { display: flex; align-items: center; gap: 10px; margin-top: 18px; flex-wrap: wrap; }
 .cmp-hint { font-size: 11.5px; color: var(--faint); }
+
+/* 输入改过、还没重算：结论区上方提醒一句，别让人拿旧排名当依据 */
+.cmp-stale {
+  margin: 14px 0 -2px;
+  padding: 9px 13px;
+  font-size: 12px;
+  line-height: 1.7;
+  color: #8A6220;
+  background: #FBF6EC;
+  border: 1px solid #EBDFC4;
+  border-radius: var(--radius-sm);
+}
 
 /* 结果 */
 .cmp-result { margin-top: 22px; }
@@ -2475,4 +2490,17 @@ body.is-touch .is-desktop-only { display: none; }
 @media (max-width: 720px) {
   .persona-item { padding: 10px 11px; }
   .pi-tag { font-size: 10px; }
+}
+
+/* ============================================================
+ * 动效偏好：系统里勾了「减少动效」就不要再做过渡与平滑滚动
+ * ============================================================ */
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

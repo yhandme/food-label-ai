@@ -240,6 +240,20 @@ function personaFindings(r, persona) {
       `场景判断靠的是能量、钠、糖这些数字。现在只能看配方：${r.ingredients.length} 项配料、${r.additives.length} 种添加剂。把营养成分补上，这里就能算到「一份」是多少。`);
   }
 
+  // 数值都落在参考线内时，上面几条规则可能一条都不命中。
+  // 留一句「这次没有要额外提醒的」，比整块消失好——对比页的
+  // 「对你来说」正是依赖 findings 非空，空了那一段就整个不见了。
+  if (!items.length && hasAny) {
+    const bits = ['energy', 'sodium', 'sugar', 'fat']
+      .filter(id => val(id) != null)
+      .map(id => {
+        const m = mark(id);
+        return `${m.nutrient.name} ${fmtNum(m.value)} ${m.nutrient.unit}`;
+      });
+    add('good', '这个场景下没有要额外提醒的',
+      `每 100 g 的${bits.join('、')}都在「${persona.name}」收紧后的线内，这一份在这个场景没有明显短板。`);
+  }
+
   // 提醒类垫底，前面优先给该留意的
   const order = { warn: 0, watch: 1, good: 2, tip: 3 };
   return items.sort((a, b) => order[a.kind] - order[b.kind]).slice(0, 3);

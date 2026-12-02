@@ -119,6 +119,11 @@ function renderCompareCard(index) {
       <div class="cmp-nut">${nuts}</div>
     </div>
     <select class="cmp-hist" data-hist="${index}" aria-label="从历史记录带入 ${item.label}" ${hist.length ? '' : 'disabled'}>${histOpts}</select>`;
+
+  // 单独重画一张卡片（换类别、识别完、从历史带入）时，也得把图标补上：
+  // 整页重画有 renderCompareGrid 兜底，单张没有，之前换一次类别整张卡的
+  // 类别图标和相机图标就全空了
+  renderIcons(card);
 }
 
 function renderCompareGrid() {
@@ -156,6 +161,17 @@ function cmpDropResult() {
   CompareState.lastSides = null;
   const box = $('#cmpResult');
   if (box) box.innerHTML = '';
+  const stale = $('#cmpStale');
+  if (stale) stale.classList.add('hidden');
+}
+
+// 改了输入却没点「开始对比」，结论还是上一次的。不提示的话，
+// 用户会拿一份跟当前输入对不上的排名当依据
+function cmpMarkStale() {
+  const hint = $('#cmpStale');
+  if (!hint) return;
+  const box = $('#cmpResult');
+  hint.classList.toggle('hidden', !(box && box.innerHTML.trim()));
 }
 
 /* 历史下拉：历史一变就得重刷。之前它只在 initCompare 里渲染一次，
@@ -624,8 +640,10 @@ function renderCompareResult(cmp, opts) {
     <p class="cmp-note">对比结果来自这几份标签上的配料与营养数字，不能代替抽检结果；同一款产品的不同批次也可能有差异。${personaOn ? '场景只换参考线，不是医学建议。' : ''}</p>`;
 
   renderIcons(box);
+  const stale = $('#cmpStale');
+  if (stale) stale.classList.add('hidden');
   // 换场景时结果已经显示在眼前，再滚动一次反而把人甩回顶部
-  if (!opts || !opts.quiet) box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  if (!opts || !opts.quiet) box.scrollIntoView({ behavior: typeof scrollBehavior === 'function' ? scrollBehavior() : 'smooth', block: 'start' });
 }
 
 /* ------------------------------------------------------------
@@ -812,7 +830,7 @@ function syncComparePersona() {
   const note = $('#cmpPersonaNote');
   if (note) {
     note.textContent = p.id === 'none'
-      ? '不设定场景时按通用参考线比：钠 600 mg、糖 22.5 g（每 100 g）'
+      ? '不设定场景时按通用参考线比：每 100 g 钠 600 mg、糖 22.5 g；饮料另有一套更严的线'
       : `${p.tagline}——营养按这个场景的线重算，配方分不变`;
     note.classList.toggle('is-on', p.id !== 'none');
   }
@@ -968,6 +986,7 @@ function initCompare() {
     } else if (el.classList.contains('cmp-name')) {
       item.name = el.value;
     }
+    cmpMarkStale();
   };
 
   grid.addEventListener('input', e => handleInput(e.target));
@@ -1022,6 +1041,8 @@ function initCompare() {
         text: h.text || '',
         nutrition: { ...(h.nutrition || {}) }
       });
+      // A 换了内容，之前那份对比结论就不再对应当前输入了
+      cmpDropResult();
       renderCompareGrid();
       toast('已把最近一次解读填进 A，再加一款就能比了');
       if (typeof navigateTo === 'function') navigateTo('compare');

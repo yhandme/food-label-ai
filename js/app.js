@@ -22,6 +22,15 @@ const state = {
 const $ = (sel, root) => (root || document).querySelector(sel);
 const $$ = (sel, root) => Array.from((root || document).querySelectorAll(sel));
 
+// 系统里设了「减少动效」就别再平滑滚动——那是最容易被前庭敏感的人反感的一种动效
+function scrollBehavior() {
+  try {
+    return window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+  } catch (e) {
+    return 'smooth';
+  }
+}
+
 // 卡片、标签这类可点击的是 div/span，键盘用 Tab 根本落不到上面。
 // 统一补上 role 与 tabindex，并把 Enter / 空格接成点击。
 function activateOn(el, fn) {
@@ -86,12 +95,20 @@ function initNavigation() {
   });
 
   const toggle = $('#navToggle');
-  if (toggle) toggle.addEventListener('click', () => $('#mainNav').classList.toggle('open'));
+  if (toggle) {
+    toggle.addEventListener('click', () => {
+      const nav = $('#mainNav');
+      const open = nav.classList.toggle('open');
+      // 折叠式菜单要把展开状态说出来，否则读屏只听到「按钮」
+      toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+      toggle.setAttribute('aria-label', open ? '收起导航菜单' : '展开导航菜单');
+    });
+  }
 
   // 「关于本站」是首页里的锚点，不是独立页面
   const jumpToAbout = (smooth) => {
     const el = $('#about');
-    if (el) el.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'start' });
+    if (el) el.scrollIntoView({ behavior: smooth ? scrollBehavior() : 'auto', block: 'start' });
   };
 
   $$('[data-goto-about]').forEach(a => {
@@ -145,10 +162,20 @@ function navigateTo(pageId, updateHash = true, keepScroll = false) {
 
   const nav = $('#mainNav');
   if (nav) nav.classList.remove('open');
+  // 跳页时菜单已经自动收起，按钮上的状态要跟着回到「未展开」
+  const navToggle = $('#navToggle');
+  if (navToggle) {
+    navToggle.setAttribute('aria-expanded', 'false');
+    navToggle.setAttribute('aria-label', '展开导航菜单');
+  }
 
-  if (updateHash) history.pushState(null, '', '#' + pageId);
+  // 连点两下同一个导航不该留下两条一模一样的历史记录，
+  // 否则按后退看起来「没反应」，要按两次才退出去
+  if (updateHash && window.location.hash !== '#' + pageId) {
+    history.pushState(null, '', '#' + pageId);
+  }
   // 锚点跳转时不要先把页面滚到顶部，否则会和后面的 scrollIntoView 打架
-  if (!keepScroll) window.scrollTo({ top: 0, behavior: 'smooth' });
+  if (!keepScroll) window.scrollTo({ top: 0, behavior: scrollBehavior() });
 
   // 对比页的历史下拉要等地切换到这一页时再刷新一次，避免初始化时机过早
   document.dispatchEvent(new CustomEvent('page:change', { detail: { pageId } }));
@@ -212,9 +239,11 @@ function insCodeOf(text) {
 function findByIns(text) {
   const code = insCodeOf(text);
   if (!code) return undefined;
-  return ADDITIVES.find(add =>
-    String(add.ins).toUpperCase().split('+').map(x => x.trim()).indexOf(code) !== -1
-  );
+  const hit = id => String(id).toUpperCase().split('+').map(x => x.trim()).indexOf(code) !== -1;
+  // 复配条目写成「631+627」，单品写「627」。两者都能命中 627 时，
+  // 应该优先给单品：标签上写「增味剂（627）」指的是鸟苷酸二钠，不是 I+G
+  return ADDITIVES.find(a => String(a.ins).toUpperCase() === code)
+    || ADDITIVES.find(a => hit(a.ins));
 }
 
 function findAdditiveForIngredient(ing) {
@@ -522,6 +551,9 @@ function syncPersona() {
     btn.classList.toggle('active', btn.dataset.persona === state.persona);
   });
   updatePersonaNote();
+  // 对比页顶部那句说明跟这里不是同一个元素，不一起刷新的话，
+  // 在解读页换了场景、再切到对比页，chips 亮着「控糖」而说明还写着「不设定」
+  if (typeof syncComparePersona === 'function') syncComparePersona();
 }
 
 function updatePersonaNote() {
@@ -638,7 +670,8 @@ function renderAdditiveChips() {
 
   const ingredients = parseIngredients(($('#labelInput') || {}).value || '');
   const auto = matchAdditives(ingredients);
-  const manual = state.manual;
+  // 手动列表里可能还留着「先手动加、后粘配料」造成的重复项，别画两遍
+  const manual = state.manual.filter(m => !(m.id && auto.some(a => a.id === m.id)));
 
   if (!auto.length && !manual.length) {
     box.innerHTML = `<p class="chips-empty">粘贴配料表后自动识别，也可以从知识库里手动挑选</p>`;
@@ -707,6 +740,15 @@ function renderIngredientPreview() {
 
   const counter = $('#previewCount');
   if (counter) counter.textContent = `${ingredients.length} 项配料 · ${addCount} 项添加剂`;
+}
+
+// 换了一款产品（点清空、换样例）之后，上一次识别留下的缩略图、原文和
+// 「恢复识别前的配料」都不再属于当前这份输入，留着会让人以为图就是这次的
+function resetOcrPanel() {
+  ['#ocrPanel', '#ocrRaw', '#ocrUndo'].forEach(sel => {
+    const el = $(sel);
+    if (el) el.classList.add('hidden');
+  });
 }
 
 function initReaderInputs() {
@@ -789,6 +831,7 @@ function initReaderInputs() {
       renderIngredientPreview();
       updateNutritionSummary();
       syncFoodCategories();
+      resetOcrPanel();
       $('#resultContent').classList.add('hidden');
       $('#resultContent').innerHTML = '';
       $('#emptyState').classList.remove('hidden');
@@ -1185,11 +1228,13 @@ function fillSample(id, scroll) {
   renderAdditiveChips();
   renderIngredientPreview();
   updateNutritionSummary();
+  // 输入被整段替换（换样例 / 载入历史）后，上一次照片识别的面板要收起来
+  resetOcrPanel();
   analyzeLabel();
 
   if (scroll) {
     const panel = $('#resultPanel');
-    if (panel) panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (panel) panel.scrollIntoView({ behavior: scrollBehavior(), block: 'start' });
   }
 }
 
@@ -1198,6 +1243,10 @@ function fillSample(id, scroll) {
  * ============================================================ */
 function openAdditivePicker() {
   const selectedIds = new Set(state.manual.filter(m => m.id).map(m => m.id));
+  // 配料表里已经识别到的条目，手动再加一遍只会多出一个重复的 chip
+  const autoIds = new Set(
+    matchAdditives(parseIngredients(($('#labelInput') || {}).value || '')).map(a => a.id)
+  );
 
   const body = `
     <div class="modal-head">
@@ -1225,7 +1274,7 @@ function openAdditivePicker() {
     <div class="picker-list" id="pickerList"></div>
   `;
 
-  openModal(body);
+  openModal(body, '添加添加剂');
 
   const renderList = (kw) => {
     const key = (kw || '').trim().toLowerCase();
@@ -1254,6 +1303,10 @@ function openAdditivePicker() {
         if (selectedIds.has(id)) {
           selectedIds.delete(id);
           state.manual = state.manual.filter(m => m.id !== id);
+        } else if (autoIds.has(id)) {
+          // 已经在配料表里识别到了，再挂一个「手动添加」只会重复
+          toast('这一项已经从配料表识别到了');
+          return;
         } else {
           selectedIds.add(id);
           state.manual.push({ id });
@@ -2342,6 +2395,7 @@ function restoreHistory(id) {
   state.manual = Array.isArray(h.manual) ? h.manual.slice() : [];
   // 旧记录没有 netWeight 字段，读出来是 undefined，按「没填」处理
   state.netWeight = Number(h.netWeight) > 0 ? Number(h.netWeight) : null;
+  Store.write(Store.NET_WEIGHT, state.netWeight || 0);
   const nwEl = $('#netWeight');
   if (nwEl) nwEl.value = state.netWeight || '';
 
@@ -2356,10 +2410,12 @@ function restoreHistory(id) {
   renderAdditiveChips();
   renderIngredientPreview();
   updateNutritionSummary();
+  // 输入被整段替换（换样例 / 载入历史）后，上一次照片识别的面板要收起来
+  resetOcrPanel();
   analyzeLabel();
 
   const panel = $('#resultPanel');
-  if (panel) panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  if (panel) panel.scrollIntoView({ behavior: scrollBehavior(), block: 'start' });
   // 场景是长期偏好，不跟着历史切换；但原来那条是按哪个场景算的，要说一声
   if (h.personaId && h.personaId !== 'none' && h.personaId !== state.persona) {
     toast(`这条记录原按「${personaById(h.personaId).name}」评估，现在用的是「${personaById(state.persona).name}」`);
@@ -2457,7 +2513,7 @@ function openAllergenModal() {
     </div>
   `;
 
-  openModal(body);
+  openModal(body, '我的过敏原');
 
   const chosen = new Set(state.allergens);
   $$('[data-allergen]').forEach(btn => {
@@ -2649,7 +2705,7 @@ function openAdditiveModal(id) {
     </div>
   `;
 
-  openModal(body);
+  openModal(body, add.name);
 }
 
 /* ============================================================
@@ -2661,7 +2717,7 @@ let modalReturnFocus = null;
 
 const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])';
 
-function openModal(html) {
+function openModal(html, label) {
   const body = $('#modalBody');
   const overlay = $('#modalOverlay');
   if (!body || !overlay) return;
@@ -2672,7 +2728,11 @@ function openModal(html) {
 
   // 弹窗本身是滚动容器，不重置的话第二次打开会停在上次的位置
   const modal = $('.modal');
-  if (modal) modal.scrollTop = 0;
+  if (modal) {
+    // 读屏软件靠这个标签区分三个不同的弹窗，一律叫「详情」等于没说
+    if (label) modal.setAttribute('aria-label', label);
+    modal.scrollTop = 0;
+  }
 
   overlay.classList.remove('hidden');
   document.body.style.overflow = 'hidden';
