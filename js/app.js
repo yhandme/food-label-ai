@@ -109,7 +109,13 @@ function initNavigation() {
       jumpToAbout(true);
       return;
     }
-    if (hash && hash !== state.page) navigateTo(hash, false);
+    // 从 #reader 退回到没有 hash 的那条历史记录时，页面得跟着回首页，
+    // 否则地址栏已经空了、内容还停在原来的页面
+    if (!hash) {
+      if (state.page !== 'home') navigateTo('home', false);
+      return;
+    }
+    if (hash !== state.page) navigateTo(hash, false);
   });
 
   const initial = window.location.hash.slice(1);
