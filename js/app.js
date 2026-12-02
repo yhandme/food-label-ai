@@ -223,6 +223,24 @@ function findAdditiveForIngredient(ing) {
   // E 编号但知识库没有：明确标为「未收录」，好过静默丢掉
   if (/^E\d{3,4}[A-Z]?$/.test(target)) return customAdditive(ing.trim());
 
+  // 照片识别偶尔会认错一个字，比如「脱氢乙酸钠」被读成「脱氧乙酸钠」。
+  // 只在等长、仅差一个字的候选里找，并且必须唯一命中，
+  // 否则「山梨酸钾」和「山梨酸钠」这类近名会被互相顶掉。
+  const near = ADDITIVES.filter(add =>
+    additiveAliases(add).some(n => {
+      if (n.length !== target.length || n.length < 4) return false;
+      let diff = 0;
+      for (let i = 0; i < n.length; i++) {
+        if (n[i] !== target[i]) {
+          diff++;
+          if (diff > 1) return false;
+        }
+      }
+      return diff === 1;
+    })
+  );
+  if (near.length === 1) return near[0];
+
   // 再做包含匹配，但只允许 4 字以上的名称，避免短名误伤
   return ADDITIVES.find(add =>
     additiveAliases(add).some(n => n.length >= 4 && target.includes(n))
@@ -651,6 +669,195 @@ function initReaderInputs() {
       $('#emptyState').classList.remove('hidden');
     });
   }
+}
+
+/* ============================================================
+ * 拍照识别
+ * 识别只负责把照片上的字取下来，取到的文字照旧交给规则引擎，
+ * 所以照片输入和手打输入走到的是同一条判断路径。
+ * ============================================================ */
+function initLabelOCR() {
+  const btn = $('#ocrBtn');
+  const fileInput = $('#ocrFile');
+  const block = $('#labelBlock');
+  const panel = $('#ocrPanel');
+  const input = $('#labelInput');
+  if (!btn || !fileInput || !panel || !input || typeof LabelOCR === 'undefined') return;
+
+  const thumb = $('#ocrThumb');
+  const stateEl = $('#ocrState');
+  const metaEl = $('#ocrMeta');
+  const tipEl = $('#ocrTip');
+  const track = $('#ocrTrack');
+  const bar = $('#ocrBar');
+  const rawBox = $('#ocrRaw');
+  const rawToggle = $('#ocrRawToggle');
+  const closeBtn = $('#ocrClose');
+
+  // 各阶段在进度条上占的区间，比一路跳动的百分比好懂
+  const PHASE = {
+    'loading tesseract core': [0, 28, '加载识别引擎'],
+    'initializing tesseract': [0, 28, '加载识别引擎'],
+    'loading language traineddata': [28, 68, '加载中文模型'],
+    'initializing api': [68, 78, '准备识别'],
+    'recognizing text': [78, 100, '正在识别文字']
+  };
+
+  let busy = false;
+  let lastRaw = '';
+  let thumbURL = '';
+
+  function setState(text, tone) {
+    stateEl.textContent = text;
+    stateEl.className = 'ocr-state' + (tone ? ' is-' + tone : '');
+  }
+
+  function setProgress(pct) {
+    bar.style.width = Math.max(0, Math.min(100, pct)) + '%';
+  }
+
+  function showRaw(on) {
+    rawBox.classList.toggle('hidden', !on);
+    rawToggle.textContent = on ? '收起原文' : '看识别原文';
+  }
+
+  function resetPanel(file) {
+    panel.classList.remove('hidden');
+    showRaw(false);
+    rawToggle.classList.add('hidden');
+    track.classList.remove('is-done');
+    setProgress(0);
+    setState('正在读取照片');
+    metaEl.textContent = '';
+    tipEl.textContent = '识别在本机完成，照片不会上传';
+
+    if (thumbURL) URL.revokeObjectURL(thumbURL);
+    thumbURL = URL.createObjectURL(file);
+    thumb.src = thumbURL;
+  }
+
+  async function run(file) {
+    if (!file || busy) return;
+    if (file.type && !/^image\//.test(file.type)) {
+      toast('请选一张图片');
+      return;
+    }
+    if (file.size > 24 * 1024 * 1024) {
+      toast('这张图太大了，换一张小一点的');
+      return;
+    }
+
+    busy = true;
+    resetPanel(file);
+
+    try {
+      const result = await LabelOCR.recognize(file, m => {
+        const phase = PHASE[m.status];
+        if (!phase) return;
+        setState(phase[2]);
+        const p = typeof m.progress === 'number' ? m.progress : 0;
+        setProgress(phase[0] + (phase[1] - phase[0]) * p);
+      });
+
+      lastRaw = result.raw || '';
+      track.classList.add('is-done');
+      setProgress(100);
+      metaEl.textContent = `置信度 ${result.confidence}% · ${result.count} 项 · ${(result.ms / 1000).toFixed(1)} 秒`;
+      if (lastRaw) rawToggle.classList.remove('hidden');
+
+      // 没定位到「配料」这一段，说明照片多半没拍对，或者糊得认不出标题
+      const located = !!result.block;
+      const weak = result.confidence < 70 || result.count < 3;
+
+      if (weak) {
+        // 读不清就不往输入框里塞东西，避免把一堆乱码当成结果
+        setState('这张没读清，建议重拍', 'bad');
+        tipEl.textContent = '把手机放平、避开反光，只拍配料表那一段，或者直接手打';
+        if (lastRaw) showRaw(true);
+        return;
+      }
+
+      input.value = result.text;
+      input.dispatchEvent(new Event('input'));
+
+      if (!located) {
+        setState('没认出「配料表」三个字', 'warn');
+        tipEl.textContent = '已把整段文字填进去，删掉名称、营养成分那几行就行';
+      } else if (result.confidence < 82) {
+        setState('识别完成，建议核对一遍', 'warn');
+        tipEl.textContent = '个别字可能认错，改一改再生成';
+      } else {
+        setState('识别完成', '');
+        tipEl.textContent = '识别在本机完成，照片不会上传';
+      }
+    } catch (err) {
+      track.classList.remove('is-done');
+      setProgress(0);
+      setState('识别没有成功', 'bad');
+      metaEl.textContent = '';
+      tipEl.textContent = (err && err.message ? err.message : '识别引擎没能启动') + '，可以先粘贴或手打';
+    } finally {
+      busy = false;
+    }
+  }
+
+  btn.addEventListener('click', () => fileInput.click());
+
+  fileInput.addEventListener('change', () => {
+    const file = fileInput.files && fileInput.files[0];
+    if (file) run(file);
+    fileInput.value = '';
+  });
+
+  // 拖图进来同样能识别
+  ['dragenter', 'dragover'].forEach(ev => {
+    block.addEventListener(ev, e => {
+      if (!e.dataTransfer || Array.from(e.dataTransfer.types || []).indexOf('Files') === -1) return;
+      e.preventDefault();
+      block.classList.add('is-drop');
+    });
+  });
+  ['dragleave', 'dragend'].forEach(ev => {
+    block.addEventListener(ev, e => {
+      if (e.target !== block && block.contains(e.relatedTarget)) return;
+      block.classList.remove('is-drop');
+    });
+  });
+  block.addEventListener('drop', e => {
+    if (!e.dataTransfer) return;
+    e.preventDefault();
+    block.classList.remove('is-drop');
+    const file = e.dataTransfer.files && e.dataTransfer.files[0];
+    if (file) run(file);
+  });
+
+  // 截图直接粘贴，比存文件再选快
+  input.addEventListener('paste', e => {
+    const items = e.clipboardData && e.clipboardData.items;
+    if (!items) return;
+    for (let i = 0; i < items.length; i++) {
+      if (items[i].type && items[i].type.indexOf('image/') === 0) {
+        const file = items[i].getAsFile();
+        if (file) {
+          e.preventDefault();
+          run(file);
+          return;
+        }
+      }
+    }
+  });
+
+  rawToggle.addEventListener('click', () => {
+    if (!lastRaw) return;
+    const open = rawBox.classList.contains('hidden');
+    if (open) rawBox.textContent = lastRaw;
+    showRaw(open);
+  });
+
+  closeBtn.addEventListener('click', () => {
+    panel.classList.add('hidden');
+    showRaw(false);
+  });
 }
 
 /* ============================================================
@@ -2561,6 +2768,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initFoodCategories();
   initNutritionInputs();
   initReaderInputs();
+  initLabelOCR();
   initSamples();
   initAllergens();
   initLibrary();

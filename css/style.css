@@ -597,6 +597,89 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--green); outline
 #labelInput::placeholder { color: var(--faint); }
 #labelInput:focus { border-color: var(--green); background: #FFFFFF; box-shadow: 0 0 0 3px var(--mint); }
 
+/* ---------- 拍照识别 ---------- */
+#labelBlock.is-drop {
+  outline: 2px dashed var(--green);
+  outline-offset: 5px;
+  border-radius: var(--radius-sm);
+}
+
+.ocr-panel {
+  position: relative;
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  margin-top: 10px;
+  padding: 10px 32px 10px 10px;
+  background: #FFFFFF;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+.ocr-thumb {
+  flex: none;
+  width: 54px;
+  height: 54px;
+  object-fit: cover;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--paper-deep);
+}
+.ocr-main { flex: 1; min-width: 0; }
+.ocr-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.ocr-state { font-size: 12.5px; font-weight: 600; color: var(--ink); }
+.ocr-state.is-warn { color: var(--amber-text); }
+.ocr-state.is-bad { color: var(--red-text); }
+.ocr-meta { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+.ocr-track {
+  height: 3px;
+  margin: 8px 0 6px;
+  background: var(--paper-deep);
+  border-radius: 2px;
+  overflow: hidden;
+}
+.ocr-track i {
+  display: block;
+  width: 0;
+  height: 100%;
+  background: var(--green);
+  border-radius: 2px;
+  transition: width 0.25s ease;
+}
+.ocr-track.is-done { opacity: 0.35; }
+.ocr-track.is-done i { background: var(--green-deep); }
+
+.ocr-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.ocr-foot .link-btn { flex: none; white-space: nowrap; }
+.ocr-tip { font-size: 11px; line-height: 1.5; color: var(--faint); }
+.ocr-close {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  font-size: 12px;
+  color: var(--faint);
+  border-radius: 50%;
+  transition: var(--ease);
+}
+.ocr-close:hover { background: var(--paper-deep); color: var(--ink); }
+
+.ocr-raw {
+  max-height: 148px;
+  margin-top: 8px;
+  padding: 10px 12px;
+  overflow: auto;
+  font-size: 11.5px;
+  line-height: 1.75;
+  color: var(--muted);
+  white-space: pre-wrap;
+  background: var(--paper-deep);
+  border-radius: var(--radius-sm);
+}
+
 .preview-box {
   margin-top: 10px;
   padding: 12px 14px;
