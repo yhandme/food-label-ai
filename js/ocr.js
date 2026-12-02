@@ -7,8 +7,10 @@
  * 照片不会离开这台电脑。
  * ============================================================ */
 const LabelOCR = (() => {
-  const ENGINE_DIR = 'js/vendor/tesseract';
-  const LANG_DIR = 'assets/ocr';
+  // 引擎跑在 blob worker 里，worker 内的相对路径没有基准可言，
+  // 所以这几个路径必须先换成完整的 URL，否则 importScripts 直接报 URL 无效
+  const ENGINE_DIR = new URL('js/vendor/tesseract', location.href).href;
+  const LANG_DIR = new URL('assets/ocr', location.href).href;
 
   // 太小没有细节，太大只会拖慢识别，两者都压在 1800 到 2800 之间
   const MIN_EDGE = 1800;

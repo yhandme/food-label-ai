@@ -176,6 +176,15 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--green); outline
 .mini-btn.accent { background: var(--mint); border-color: var(--mint-line); color: var(--green-deep); }
 .mini-btn.accent:hover { background: #DCEFE2; }
 
+/* 有相机的设备才给「拍照」入口，电脑上没有摄像头可拍，
+   这个按钮点了只会弹文件框，不如直接叫「导入照片」 */
+.mini-btn.is-touch-only { display: none; }
+body.is-touch .mini-btn.is-touch-only { display: inline-flex; }
+body.is-touch #ocrImportBtn { background: #FFFFFF; border-color: var(--border); color: var(--muted); }
+body.is-touch #ocrImportBtn:hover { background: var(--mint); border-color: var(--green); color: var(--green-deep); }
+/* 手机上粘贴按钮用不上（相册与相机已经覆盖），省一行按钮位置 */
+body.is-touch .is-desktop-only { display: none; }
+
 .link-btn {
   font-size: 12px;
   color: var(--green-deep);

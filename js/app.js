@@ -621,6 +621,23 @@ function initReaderInputs() {
   const pasteBtn = $('#pasteBtn');
   if (pasteBtn) {
     pasteBtn.addEventListener('click', async () => {
+      // 剪贴板里是截图就直接识别，是文字才照旧填进输入框
+      if (navigator.clipboard.read) {
+        try {
+          const items = await navigator.clipboard.read();
+          for (const item of items) {
+            const imageType = item.types.find(t => t.indexOf('image/') === 0);
+            if (imageType) {
+              const blob = await item.getType(imageType);
+              window.dispatchEvent(new CustomEvent('label:image', { detail: blob }));
+              return;
+            }
+          }
+        } catch (e) {
+          // 浏览器没给剪贴板权限，退回下面的文字读取
+        }
+      }
+
       try {
         const text = await navigator.clipboard.readText();
         if (!text.trim()) { toast('剪贴板是空的'); return; }
@@ -677,12 +694,22 @@ function initReaderInputs() {
  * 所以照片输入和手打输入走到的是同一条判断路径。
  * ============================================================ */
 function initLabelOCR() {
-  const btn = $('#ocrBtn');
+  const cameraBtn = $('#ocrCameraBtn');
+  const cameraInput = $('#ocrCamera');
+  const importBtn = $('#ocrImportBtn');
   const fileInput = $('#ocrFile');
   const block = $('#labelBlock');
   const panel = $('#ocrPanel');
   const input = $('#labelInput');
-  if (!btn || !fileInput || !panel || !input || typeof LabelOCR === 'undefined') return;
+  if (!importBtn || !fileInput || !panel || !input || typeof LabelOCR === 'undefined') return;
+
+  const isTouch = document.body.classList.contains('is-touch');
+  const hintEl = $('#labelHint');
+  if (hintEl) {
+    hintEl.textContent = isTouch
+      ? '拍照、导入照片或手打，识别结果可以改'
+      : '导入照片、拖进来或粘贴截图，识别结果可以改';
+  }
 
   const thumb = $('#ocrThumb');
   const stateEl = $('#ocrState');
@@ -721,15 +748,19 @@ function initLabelOCR() {
     rawToggle.textContent = on ? '收起原文' : '看识别原文';
   }
 
+  // 同一个面板，两端的说法不一样：手机上是「照片」，电脑上是「图片」
+  const WORD = isTouch ? '照片' : '图片';
+  const TIP_LOCAL = isTouch ? '识别在本机完成，照片不会上传' : '识别在这台电脑上完成，图片不会上传';
+
   function resetPanel(file) {
     panel.classList.remove('hidden');
     showRaw(false);
     rawToggle.classList.add('hidden');
     track.classList.remove('is-done');
     setProgress(0);
-    setState('正在读取照片');
+    setState(`正在读取${WORD}`);
     metaEl.textContent = '';
-    tipEl.textContent = '识别在本机完成，照片不会上传';
+    tipEl.textContent = TIP_LOCAL;
 
     if (thumbURL) URL.revokeObjectURL(thumbURL);
     thumbURL = URL.createObjectURL(file);
@@ -771,8 +802,10 @@ function initLabelOCR() {
 
       if (weak) {
         // 读不清就不往输入框里塞东西，避免把一堆乱码当成结果
-        setState('这张没读清，建议重拍', 'bad');
-        tipEl.textContent = '把手机放平、避开反光，只拍配料表那一段，或者直接手打';
+        setState(isTouch ? '这张没读清，建议重拍' : '这张没读清，换一张试试', 'bad');
+        tipEl.textContent = isTouch
+          ? '把手机放平、避开反光，只拍配料表那一段，或者直接手打'
+          : '选一张清晰、只拍到配料表的图片，或者直接把文字粘贴进来';
         if (lastRaw) showRaw(true);
         return;
       }
@@ -788,7 +821,7 @@ function initLabelOCR() {
         tipEl.textContent = '个别字可能认错，改一改再生成';
       } else {
         setState('识别完成', '');
-        tipEl.textContent = '识别在本机完成，照片不会上传';
+        tipEl.textContent = TIP_LOCAL;
       }
     } catch (err) {
       track.classList.remove('is-done');
@@ -801,7 +834,16 @@ function initLabelOCR() {
     }
   }
 
-  btn.addEventListener('click', () => fileInput.click());
+  // 电脑上「导入照片」翻文件，手机上「拍照识别」直接调相机，两个入口走同一个 run
+  importBtn.addEventListener('click', () => fileInput.click());
+  if (cameraBtn && cameraInput) {
+    cameraBtn.addEventListener('click', () => cameraInput.click());
+    cameraInput.addEventListener('change', () => {
+      const file = cameraInput.files && cameraInput.files[0];
+      if (file) run(file);
+      cameraInput.value = '';
+    });
+  }
 
   fileInput.addEventListener('change', () => {
     const file = fileInput.files && fileInput.files[0];
@@ -831,20 +873,30 @@ function initLabelOCR() {
     if (file) run(file);
   });
 
-  // 截图直接粘贴，比存文件再选快
-  input.addEventListener('paste', e => {
-    const items = e.clipboardData && e.clipboardData.items;
-    if (!items) return;
+  function imageFromClipboard(data) {
+    const items = data && data.items;
+    if (!items) return null;
     for (let i = 0; i < items.length; i++) {
       if (items[i].type && items[i].type.indexOf('image/') === 0) {
-        const file = items[i].getAsFile();
-        if (file) {
-          e.preventDefault();
-          run(file);
-          return;
-        }
+        return items[i].getAsFile();
       }
     }
+    return null;
+  }
+
+  // 电脑上更常见的是截图后按 Ctrl+V，所以整个工作台都能接，不必先点进输入框
+  document.addEventListener('paste', e => {
+    const reader = $('#reader');
+    if (!reader || !reader.classList.contains('active')) return;
+    const file = imageFromClipboard(e.clipboardData);
+    if (!file) return;  // 粘的是文字就交回浏览器默认行为
+    e.preventDefault();
+    run(file);
+  });
+
+  // 「粘贴」按钮在剪贴板里读到图片时，把图递到这里
+  window.addEventListener('label:image', e => {
+    if (e.detail) run(e.detail);
   });
 
   rawToggle.addEventListener('click', () => {
@@ -2744,6 +2796,14 @@ function renderSpecimen() {
  * 初始化
  * ============================================================ */
 document.addEventListener('DOMContentLoaded', () => {
+  // 判断是手机还是电脑：手机上给「拍照」，电脑上给「导入照片」。
+  // 这里看 UA 而不是媒体查询——桌面浏览器把窗口拖窄时也会报 pointer: coarse，
+  // 会被误判成手机，反而把电脑上唯一顺手的「导入照片」藏起来
+  const ua = navigator.userAgent;
+  const isMobile = /Android|iPhone|iPad|iPod|Mobile|HarmonyOS/i.test(ua)
+    || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  if (isMobile) document.body.classList.add('is-touch');
+
   renderIcons(document);
 
   // 插画直接从图标库里生成，避免同一段 SVG 在 HTML 里再抄一遍

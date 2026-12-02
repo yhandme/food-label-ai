@@ -286,14 +286,16 @@
           <div class="bench-block-head">
             <span class="step-badge">02</span>
             <h3>配料表</h3>
-            <span class="bench-hint">拍照、粘贴或手打，识别结果可以改</span>
+            <span class="bench-hint" id="labelHint">导入照片、粘贴截图或手打，识别结果可以改</span>
           </div>
           <div class="label-tools">
-            <button class="mini-btn accent" id="ocrBtn" type="button"><span data-icon="scan"></span>拍照识别</button>
-            <button class="mini-btn" id="pasteBtn" type="button"><span data-icon="copy"></span>粘贴</button>
+            <button class="mini-btn accent is-touch-only" id="ocrCameraBtn" type="button"><span data-icon="camera"></span>拍照识别</button>
+            <button class="mini-btn accent" id="ocrImportBtn" type="button"><span data-icon="image"></span>导入照片</button>
+            <button class="mini-btn is-desktop-only" id="pasteBtn" type="button"><span data-icon="copy"></span>粘贴</button>
             <button class="mini-btn" id="tidyBtn" type="button"><span data-icon="list"></span>整理格式</button>
             <button class="mini-btn" id="demoFillBtn" type="button"><span data-icon="sparkles"></span>试试火腿肠</button>
-            <input type="file" id="ocrFile" accept="image/*" capture="environment" hidden>
+            <input type="file" id="ocrCamera" accept="image/*" capture="environment" hidden>
+            <input type="file" id="ocrFile" accept="image/*" hidden>
           </div>
           <textarea id="labelInput" placeholder="例如：配料：猪肉、鸡肉、水、食用盐、白砂糖、亚硝酸钠、山梨酸钾、卡拉胶……" spellcheck="false"></textarea>
 
