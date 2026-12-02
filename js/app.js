@@ -139,6 +139,9 @@ function navigateTo(pageId, updateHash = true, keepScroll = false) {
   if (updateHash) history.pushState(null, '', '#' + pageId);
   // 锚点跳转时不要先把页面滚到顶部，否则会和后面的 scrollIntoView 打架
   if (!keepScroll) window.scrollTo({ top: 0, behavior: 'smooth' });
+
+  // 对比页的历史下拉要等地切换到这一页时再刷新一次，避免初始化时机过早
+  document.dispatchEvent(new CustomEvent('page:change', { detail: { pageId } }));
 }
 
 /* ============================================================
@@ -2076,6 +2079,9 @@ let historyClearTimer = null;
 function renderHistory() {
   const box = $('#historyList');
   if (!box) return;
+
+  // 对比页的「从历史记录带入」列表跟着历史一起变，别让它停在初始化时的空列表
+  if (typeof refreshCompareHistory === 'function') refreshCompareHistory();
 
   const clear = $('#clearHistoryBtn');
   if (clear) {

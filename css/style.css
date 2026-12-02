@@ -2064,6 +2064,24 @@ body.is-touch .is-desktop-only { display: none; }
 }
 .cmp-field textarea:focus { outline: none; border-color: var(--green); background: #FFFFFF; }
 
+/* 卡片内的照片识别入口 */
+.cmp-ocr {
+  display: inline-flex; align-items: center; gap: 4px;
+  font-family: inherit; font-size: 11px; line-height: 1;
+  padding: 4px 9px; border-radius: 999px;
+  border: 1px solid var(--border); background: #FFFFFF; color: var(--muted);
+  cursor: pointer; transition: var(--ease);
+}
+.cmp-ocr:hover { border-color: var(--green); color: var(--green-deep); background: var(--mint); }
+.cmp-ocr [data-icon] { font-size: 12px; display: inline-flex; }
+.cmp-ocr-state { font-size: 11.5px; line-height: 1.6; color: var(--muted); }
+.cmp-ocr-state[hidden] { display: none; }
+.cmp-ocr-state.is-busy { color: var(--muted); }
+.cmp-ocr-state.is-ok { color: var(--green-deep); }
+.cmp-ocr-state.is-warn { color: var(--amber-text); }
+.cmp-ocr-state.is-bad { color: var(--red-text); }
+.cmp-card.is-ocr-busy { border-color: var(--mint-line); box-shadow: 0 0 0 3px rgba(58, 125, 68, 0.07); }
+
 .cmp-nut { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .cmp-nut-cell {
   display: flex; flex-direction: column; gap: 1px;
@@ -2288,6 +2306,6 @@ body.is-touch .is-desktop-only { display: none; }
   color: var(--faint);
   line-height: 1.8;
   padding: 12px 14px;
-  background: var(--grayblue);
-  border-radius: var(--radius-sm);
+  background: var(--grayblue);  border-radius: var(--radius-sm);
 }
+.cmp-tip .icon-inline { display: inline-flex; vertical-align: -2px; }

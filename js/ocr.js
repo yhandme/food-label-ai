@@ -208,6 +208,24 @@ const LabelOCR = (() => {
     return value;
   }
 
+  // 各种营养素名，用来把一行切成若干「标签 → 数值」段
+  const LABEL_ANY = /能量|热量|蛋白质|蛋白|脂肪|碳水化合物|碳水|糖|钠|纳|膳食纤维|纤维/g;
+
+  // 营养成分表常把几项并排排在一行（「能量 1000kJ 蛋白质 12g 脂肪 18g」），
+  // 识别出来也是一整行。这时必须取「标签之后、下一个标签之前」那个数，
+  // 否则「钠 900mg」会被左边的「糖 3g」抢走，按 g→mg 换算后变成 6000。
+  function readAfter(text, re) {
+    const m = re.exec(text);
+    if (!m) return null;
+
+    const rest = text.slice(m.index + m[0].length);
+    LABEL_ANY.lastIndex = 0;
+    const next = LABEL_ANY.exec(rest);
+    const zone = next ? rest.slice(0, next.index) : rest;
+
+    return readAmount(zone);
+  }
+
   // 只在「营养成分表」标题之后找，否则配料里的「亚硝酸钠」「白砂糖」会被当成钠和糖
   function parseNutrition(rows) {
     const titleAt = rows.findIndex(r => /营养成分表|营养成份表|营养成分/.test(r));
@@ -221,7 +239,7 @@ const LabelOCR = (() => {
         if (values[f.id] != null) return;
         if (!f.re.test(line)) return;
 
-        const got = readAmount(line.replace(f.re, ' '));
+        const got = readAfter(line, f.re);
         if (!got) return;
 
         const v = toFieldUnit(got.value, got.unit, f.unit);

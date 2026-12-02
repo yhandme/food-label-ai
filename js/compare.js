@@ -21,6 +21,11 @@ function cmpNutrientDef(id) {
   return NUTRIENTS.find(n => n.id === id);
 }
 
+// 手机上给「拍照识别」，电脑上给「导入照片」——与标签解读页保持一致
+function cmpIsTouch() {
+  return document.body.classList.contains('is-touch');
+}
+
 function cmpNewItem(index, patch) {
   return Object.assign({
     label: CMP_LETTERS[index] || '?',
@@ -86,8 +91,14 @@ function renderCompareCard(index) {
     </div>
     <div class="cmp-cat">${cats}</div>
     <div class="cmp-field">
-      <div class="cmp-field-head"><span>配料表</span><span class="cmp-mini">粘贴或手打</span></div>
+      <div class="cmp-field-head">
+        <span>配料表</span>
+        <button type="button" class="cmp-ocr" data-ocr="${index}" title="从包装照片识别这一款的配料与营养">
+          <span data-icon="camera"></span>${cmpIsTouch() ? '拍照识别' : '导入照片'}
+        </button>
+      </div>
       <textarea data-idx="${index}" placeholder="${escapeAttr(ph)}" spellcheck="false">${escapeHTML(item.text)}</textarea>
+      <div class="cmp-ocr-state" data-ocr-state="${index}" hidden></div>
     </div>
     <div class="cmp-field">
       <div class="cmp-field-head"><span>营养成分</span><span class="cmp-mini">每 100 g，可留空</span></div>
@@ -124,6 +135,25 @@ function renderCompareGrid() {
 // 兼容旧调用点
 function renderCompareCards() {
   renderCompareGrid();
+}
+
+/* 历史下拉：历史一变就得重刷。之前它只在 initCompare 里渲染一次，
+ * 而那一刻 state.history 还没从 localStorage 读出来，于是下拉永远是空的、
+ * 还是禁用的——照片识别完也带不进来。 */
+function refreshCompareHistory() {
+  const hist = (state.history || []).slice(0, 8);
+  CompareState.items.forEach((_, i) => {
+    const sel = document.querySelector('[data-hist="' + i + '"]');
+    if (!sel) return;
+    const cur = sel.value;
+    sel.innerHTML = `<option value="">从历史记录带入…</option>` + hist.map(h => {
+      const t = new Date(h.ts);
+      const stamp = `${t.getMonth() + 1}/${t.getDate()} ${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`;
+      return `<option value="${escapeAttr(h.id)}">${escapeHTML(h.title)} · ${stamp}</option>`;
+    }).join('');
+    if (cur) sel.value = cur;
+    sel.disabled = !hist.length;
+  });
 }
 
 function addCompareCard() {
@@ -591,19 +621,141 @@ function syncCompareInputs() {
   renderCompareGrid();
 }
 
+/* ------------------------------------------------------------
+ * 卡片内的照片识别
+ *
+ * 复用标签解读那一套 PP-OCR（js/ocr.js），识别结果直接落到这一张卡片上，
+ * 不用来回跳页面。照片同样只在本机过一遍，不上传。
+ * ---------------------------------------------------------- */
+const CMP_OCR_PHASE = {
+  engine: '加载识别引擎…',
+  det: '定位文字行…',
+  rec: '正在认字…'
+};
+
+let cmpOcrBusy = -1;    // 正在识别第几张，-1 表示空闲
+let cmpOcrTarget = -1;  // 文件框这次是替哪张卡选的图
+
+function setCardOcrState(index, text, tone) {
+  const el = document.querySelector('[data-ocr-state="' + index + '"]');
+  if (!el) return;
+  el.textContent = text || '';
+  el.hidden = !text;
+  el.className = 'cmp-ocr-state' + (tone ? ' is-' + tone : '');
+}
+
+async function recognizeIntoCard(index, file) {
+  const item = CompareState.items[index];
+  if (!item || !file) return;
+
+  if (cmpOcrBusy !== -1) { toast('上一张还在识别，稍等一下'); return; }
+  if (location.protocol === 'file:') {
+    toast('识别要在本地服务下运行：双击「启动网站.bat」');
+    setCardOcrState(index, '当前是双击打开的文件，读不到识别模型', 'bad');
+    return;
+  }
+  if (typeof LabelOCR === 'undefined') {
+    toast('识别引擎没加载起来，刷新一次页面试试');
+    return;
+  }
+  if (file.type && !/^image\//.test(file.type)) { toast('请选一张图片'); return; }
+  if (file.size > 24 * 1024 * 1024) { toast('这张图太大了，换一张小一点的'); return; }
+
+  cmpOcrBusy = index;
+  const card = document.getElementById('cmpCard' + index);
+  if (card) card.classList.add('is-ocr-busy');
+  setCardOcrState(index, '正在读取图片…', 'busy');
+
+  try {
+    const r = await LabelOCR.recognize(file, m => {
+      setCardOcrState(index, CMP_OCR_PHASE[m.stage] || '识别中…', 'busy');
+    });
+
+    const located = !!r.block;
+    // 和标签解读页同一条线：认不清就不往表单里塞，免得把乱码当成配料
+    const weak = r.confidence < 70 || (located && r.count < 3);
+
+    if (weak) {
+      setCardOcrState(index, `这张没读清（置信度 ${r.confidence}%），换个角度、避开反光再拍`, 'bad');
+      toast('这张没读清，换一张试试');
+      return;
+    }
+    if (!located && !r.nutritionCount) {
+      setCardOcrState(index, '这张图里没找到配料表，把「配料」那一段一起拍进来', 'warn');
+      return;
+    }
+
+    // 营养只填空着的，手填过的数不覆盖
+    const nut = item.nutrition || (item.nutrition = {});
+    let nutFilled = 0;
+    Object.keys(r.nutrition || {}).forEach(id => {
+      if (nut[id] == null) { nut[id] = r.nutrition[id]; nutFilled++; }
+    });
+
+    // 配料同理：这一栏已经有字就不动，避免把别人手打的覆盖掉
+    let keptOld = false;
+    if (located) {
+      if (String(item.text || '').trim()) keptOld = true;
+      else item.text = r.text;
+    }
+
+    renderCompareCard(index);
+    if (card) card.classList.remove('is-ocr-busy');
+
+    const parts = [];
+    if (located && !keptOld) parts.push(`配料 ${r.count} 项`);
+    if (nutFilled) parts.push(`营养 ${nutFilled} 项`);
+    let line = `识别完成 · 置信度 ${r.confidence}%`;
+    if (parts.length) line += ' · ' + parts.join(' · ');
+    if (keptOld) line += '（这一栏原有配料未覆盖）';
+    if (!located) line = `只认出营养成分表，已填 ${nutFilled} 项营养，配料表可以手打`;
+    setCardOcrState(index, line, located && !keptOld ? 'ok' : 'warn');
+
+    // 内容变了，上一次的结论作废
+    const box = $('#cmpResult');
+    if (box) box.innerHTML = '';
+  } catch (err) {
+    setCardOcrState(index, (err && err.message ? err.message : '识别没有成功') + '，可以手打或粘贴', 'bad');
+    if (card) card.classList.remove('is-ocr-busy');
+  } finally {
+    cmpOcrBusy = -1;
+  }
+}
+
 function initCompare() {
   renderCompareGrid();
 
   const grid = $('#cmpGrid');
   if (!grid) return;
 
-  /* ---- 点击：加一款 / 删一款 / 换类别 ---- */
+  /* ---- 共用一个文件框：手机上直接调相机，桌面上翻文件 ---- */
+  const picker = document.createElement('input');
+  picker.type = 'file';
+  picker.accept = 'image/*';
+  picker.hidden = true;
+  picker.className = 'cmp-ocr-file';
+  if (cmpIsTouch()) picker.setAttribute('capture', 'environment');
+  document.body.appendChild(picker);
+  picker.addEventListener('change', () => {
+    const file = picker.files && picker.files[0];
+    picker.value = '';
+    if (file && cmpOcrTarget >= 0) recognizeIntoCard(cmpOcrTarget, file);
+  });
+
+  /* ---- 点击：识别 / 加一款 / 删一款 / 换类别 ---- */
   grid.addEventListener('click', e => {
     const add = e.target.closest ? e.target.closest('.cmp-add') : null;
     if (add && !add.disabled) { addCompareCard(); return; }
 
     const del = e.target.closest ? e.target.closest('[data-del]') : null;
     if (del) { removeCompareCard(Number(del.dataset.del)); return; }
+
+    const ocr = e.target.closest ? e.target.closest('[data-ocr]') : null;
+    if (ocr) {
+      cmpOcrTarget = Number(ocr.dataset.ocr);
+      picker.click();
+      return;
+    }
 
     const chip = e.target.closest ? e.target.closest('.cmp-cat-chip') : null;
     if (chip) {
@@ -613,6 +765,12 @@ function initCompare() {
         renderCompareCard(i);
       }
     }
+  });
+
+  // 切到对比页时把历史下拉刷一遍（初始化时 state.history 还没读出来）
+  refreshCompareHistory();
+  document.addEventListener('page:change', e => {
+    if (e.detail && e.detail.pageId === 'compare') refreshCompareHistory();
   });
 
   /* ---- 输入：名称 / 配料 / 营养 ---- */
