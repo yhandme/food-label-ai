@@ -172,19 +172,19 @@
           <span class="deco step-deco" data-fruit="apple" data-size="36" data-opacity="0.26" data-rotate="-6" aria-hidden="true"></span>
           <div class="step-no">STEP 01</div>
           <h3>录入基本信息</h3>
-          <p>选择食品类别，粘贴配料表，按包装上的营养成分表填几个数字。</p>
+          <p>选择食品类别、设定你的场景（久坐办公 / 控糖 / 减脂 / 健身），粘贴配料表，按营养成分表填几个数字。</p>
         </div>
         <div class="step">
           <span class="deco step-deco" data-fruit="cherry" data-size="36" data-opacity="0.26" data-rotate="4" aria-hidden="true"></span>
           <div class="step-no">STEP 02</div>
           <h3>逐项识别比对</h3>
-          <p>系统比对知识库，高亮添加剂、算出 NRV% 与红绿灯，并检查常见致敏物质。</p>
+          <p>系统比对知识库，高亮添加剂、算出 NRV% 与红绿灯，并检查常见致敏物质；红绿灯会按你选的场景收紧参考线。</p>
         </div>
         <div class="step">
           <span class="deco step-deco" data-fruit="strawberry" data-size="36" data-opacity="0.26" data-rotate="-3" aria-hidden="true"></span>
           <div class="step-no">STEP 03</div>
           <h3>带走一张摘要</h3>
-          <p>得到贴纸摘要卡与综合建议，可复制文字或截图保存，下次采购直接对照。</p>
+          <p>得到贴纸摘要卡、场景结论与综合建议，可复制文字或截图保存，下次采购直接对照。</p>
         </div>
       </div>
     </div>
@@ -344,6 +344,24 @@
         <div class="bench-block">
           <div class="bench-block-head">
             <span class="step-badge">04</span>
+            <h3>谁在吃</h3>
+            <span class="bench-hint">选定场景后，红绿灯按这个场景的参考线重算</span>
+          </div>
+          <div class="cat-chips" id="personaChips"></div>
+          <p class="persona-hint" id="personaNote">选一个场景，结果会用这个场景的参考线重算红绿灯，并给出「对你来说」的结论</p>
+          <div class="net-weight">
+            <label for="netWeight"><span data-icon="cube"></span>一份净含量</label>
+            <span class="nw-input">
+              <input type="number" id="netWeight" min="0" step="1" inputmode="numeric" placeholder="可留空">
+              <em>g</em>
+            </span>
+            <span class="nw-tip">填了就按「一份」折算钠、能量和糖，比每 100 g 更接近实际吃进去的量</span>
+          </div>
+        </div>
+
+        <div class="bench-block">
+          <div class="bench-block-head">
+            <span class="step-badge">05</span>
             <h3>添加剂</h3>
             <button class="mini-btn accent" id="addAdditiveBtn"><span data-icon="plus"></span>添加</button>
           </div>
@@ -623,6 +641,7 @@
 <script src="js/icons.js"></script>
 <script src="js/data.js"></script>
 <script src="js/ocr.js"></script>
+<script src="js/persona.js"></script>
 <script src="js/upgrade.js"></script>
 <script src="js/app.js"></script>
 <script src="js/compare.js"></script>

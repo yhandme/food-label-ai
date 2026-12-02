@@ -9,6 +9,8 @@ const state = {
   activeCategory: 'all',
   searchKeyword: '',
   foodCategory: 'other',
+  persona: 'none',      // 场景代入：none / sedentary / sugar / cut / fitness
+  netWeight: null,      // 一份的净含量（g），用来把每 100 g 折算成「一份」
   activeSample: null,
   manual: [],          // 手动添加的添加剂 [{ id, name }]，id 为空表示自定义名称
   allergens: [],       // 用户标记的过敏原 id
@@ -44,6 +46,8 @@ function activateOn(el, fn) {
 const Store = {
   ALLERGEN: 'flt.allergens.v1',
   HISTORY: 'flt.history.v1',
+  PERSONA: 'flt.persona.v1',
+  NET_WEIGHT: 'flt.netweight.v1',
   read(key, fallback) {
     try {
       const raw = localStorage.getItem(key);
@@ -311,16 +315,16 @@ function nrvPct(nutrient, value) {
   return Math.round((value / nutrient.nrv) * 1000) / 10;
 }
 
-function lightOf(nutrient, value, isDrink) {
+function lightOf(nutrient, value, isDrink, persona) {
   if (value == null) return 'none';
-  const t = (isDrink && nutrient.lightDrink) ? nutrient.lightDrink : nutrient.light;
+  const t = personaThresholds(persona, nutrient, isDrink) || nutrient.light;
   if (!t) return 'info';
   if (value <= t.low) return 'good';
   if (value <= t.high) return 'mid';
   return 'bad';
 }
 
-function analyzeNutrition(nutrition, isDrink) {
+function analyzeNutrition(nutrition, isDrink, persona) {
   const marks = NUTRIENTS.map(n => {
     const value = nutrition[n.id] == null ? null : Number(nutrition[n.id]);
     return {
@@ -328,7 +332,7 @@ function analyzeNutrition(nutrition, isDrink) {
       nutrient: n,
       value,
       pct: nrvPct(n, value),
-      light: lightOf(n, value, isDrink)
+      light: lightOf(n, value, isDrink, persona)
     };
   });
 
@@ -358,6 +362,13 @@ function analyzeNutrition(nutrition, isDrink) {
     else if (protein >= 6) score += 0.25;
   }
 
+  // 场景加分：同一个数值，在不同场景该被看重的程度不一样
+  const bonus = persona && persona.bonus ? persona.bonus : null;
+  if (bonus) {
+    if (bonus.fiber && fiber != null && fiber >= 3) score += bonus.fiber;
+    if (bonus.protein && protein != null && protein >= 12) score += bonus.protein;
+  }
+
   score = Math.max(0.5, Math.min(5, Math.round(score * 2) / 2));
 
   return {
@@ -371,9 +382,9 @@ function analyzeNutrition(nutrition, isDrink) {
   };
 }
 
-// 取某项指标在"固体 / 饮料"两套标准下的实际阈值
-function thresholdOf(nutrient, isDrink) {
-  return (isDrink && nutrient.lightDrink) ? nutrient.lightDrink : nutrient.light;
+// 取某项指标在"固体 / 饮料"两套标准下的实际阈值（场景生效时取收紧后的）
+function thresholdOf(nutrient, isDrink, persona) {
+  return personaThresholds(persona, nutrient, isDrink) || nutrient.light;
 }
 
 function leafVerdict(score) {
@@ -442,6 +453,79 @@ function updateCategoryNote() {
   const c = FOOD_CATEGORIES.find(x => x.id === state.foodCategory);
   note.textContent = c && c.note ? c.note : '选择类别后，会给出这一类食品的重点关注项';
   note.classList.toggle('muted', !(c && c.note));
+}
+
+/* ---- 场景代入：只换参考线，不改事实 ---- */
+
+function initPersona() {
+  const box = $('#personaChips');
+  if (!box) return;
+
+  // 场景跟过敏原一样记住上次的选择，免得每次打开都要重选
+  const saved = Store.read(Store.PERSONA, 'none');
+  if (typeof saved === 'string' && PERSONAS.some(p => p.id === saved)) state.persona = saved;
+
+  const savedWeight = Number(Store.read(Store.NET_WEIGHT, 0));
+  if (savedWeight > 0) state.netWeight = savedWeight;
+
+  box.innerHTML = PERSONAS.map(p => `
+    <button class="cat-chip ${p.id === state.persona ? 'active' : ''}" data-persona="${p.id}" title="${escapeAttr(p.tagline)}">
+      <span data-icon="${p.icon}"></span>${p.name}
+    </button>`).join('');
+  renderIcons(box);
+
+  box.addEventListener('click', e => {
+    const btn = e.target.closest ? e.target.closest('[data-persona]') : null;
+    if (btn) setPersona(btn.dataset.persona);
+  });
+
+  const weight = $('#netWeight');
+  if (weight) {
+    if (state.netWeight) weight.value = state.netWeight;
+    weight.addEventListener('input', () => {
+      const v = Number(weight.value);
+      state.netWeight = v > 0 ? v : null;
+      Store.write(Store.NET_WEIGHT, state.netWeight || 0);
+      // 改了份量，结果里的「一份是多少」要跟着变，但不重新记一条历史
+      rerenderLastResult();
+    });
+  }
+
+  updatePersonaNote();
+}
+
+function setPersona(id) {
+  state.persona = personaById(id).id;
+  Store.write(Store.PERSONA, state.persona);
+  syncPersona();
+  rerenderLastResult();
+}
+
+function syncPersona() {
+  $$('[data-persona]').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.persona === state.persona);
+  });
+  updatePersonaNote();
+}
+
+function updatePersonaNote() {
+  const note = $('#personaNote');
+  if (!note) return;
+  const p = personaById(state.persona);
+  const on = p.id !== 'none';
+  note.textContent = on
+    ? p.tagline + '（参考线已按这个场景收紧，结果里会说明动哪几条）'
+    : '选一个场景，结果会用这个场景的参考线重算红绿灯，并给出「对你来说」的结论';
+  note.classList.toggle('is-on', on);
+}
+
+// 只重画结果，不写历史。场景切换、份量改动走这条路
+function rerenderLastResult() {
+  if (!state.lastResult) return;
+  const r = buildResult();
+  if (!r.ingredients.length && !r.additives.length && !r.nut.hasData) return;
+  state.lastResult = r;
+  renderResult(r);
 }
 
 function initNutritionInputs() {
@@ -680,6 +764,11 @@ function initReaderInputs() {
       state.activeSample = null;
       state.lastResult = null;          // 不清掉会残留：改过敏原时会拿空输入重新分析
       state.foodCategory = 'other';
+      // 净含量是「这一份」的属性，换产品就该清掉；场景是长期偏好，保留
+      state.netWeight = null;
+      Store.write(Store.NET_WEIGHT, 0);
+      const nw = $('#netWeight');
+      if (nw) nw.value = '';
       renderAdditiveChips();
       renderIngredientPreview();
       updateNutritionSummary();
@@ -1177,7 +1266,9 @@ function buildResult() {
   const risk = calculateRisk(additives, ingredients.length);
   const grade = gradeOf(risk);
   const nutrition = readNutrition();
-  const nut = analyzeNutrition(nutrition, state.foodCategory === 'drink');
+  const persona = personaById(state.persona);
+  const netWeight = state.netWeight || null;
+  const nut = analyzeNutrition(nutrition, state.foodCategory === 'drink', persona);
   const allergens = detectAllergens(ingredients, additives);
   const userHits = allergens.filter(a => state.allergens.includes(a.id));
   const category = FOOD_CATEGORIES.find(c => c.id === state.foodCategory) || FOOD_CATEGORIES[FOOD_CATEGORIES.length - 1];
@@ -1185,7 +1276,10 @@ function buildResult() {
   const sample = SAMPLE_LABELS.find(s => s.id === state.activeSample);
   const title = sample ? sample.name : `${category.name} · 我的解读`;
 
-  return { text, ingredients, additives, risk, grade, nutrition, nut, allergens, userHits, category, title };
+  return {
+    text, ingredients, additives, risk, grade, nutrition, nut, allergens, userHits,
+    category, title, persona, netWeight
+  };
 }
 
 // 三段条的宽度按实际条目数分配，否则「2 良好 1 留意」和「1 良好 1 留意 1 关注」看起来一样
@@ -1841,16 +1935,16 @@ function generateAdvice(r) {
   } else {
     // 阈值必须从数据里取：饮料与固体是两套标准，写死会给出错误数字
     if (sugar && sugar.light === 'bad') {
-      const t = thresholdOf(sugar.nutrient, isDrink);
+      const t = thresholdOf(sugar.nutrient, isDrink, r.persona);
       advice.push(`糖 ${sugar.value} g/${basis}，超过 ${t.high} g 的偏高参考线，建议减少食用频次或控制单次份量。`);
     }
     if (sodium && sodium.light === 'bad') {
-      const t = thresholdOf(sodium.nutrient, isDrink);
+      const t = thresholdOf(sodium.nutrient, isDrink, r.persona);
       const salt = (sodium.value * 2.5 / 1000).toFixed(1);
       advice.push(`钠 ${sodium.value} mg/${basis}（折合食盐约 ${salt} g/${basis}），超过 ${t.high} mg 的偏高参考线，高血压人群尤其要注意。`);
     }
     if (fat && fat.light === 'bad') {
-      const t = thresholdOf(fat.nutrient, isDrink);
+      const t = thresholdOf(fat.nutrient, isDrink, r.persona);
       advice.push(`脂肪 ${fat.value} g/${basis}，超过 ${t.high} g 的偏高参考线，吃的时候适当减少其他油脂来源。`);
     }
     if (protein && protein.value != null && protein.value >= 12) {
@@ -1907,6 +2001,7 @@ function renderResult(r) {
     </div>
 
     ${nrvSectionHTML(r)}
+    ${personaSectionHTML(r)}
     ${ingredientSectionHTML(r)}
     ${additiveSectionHTML(r)}
     ${allergenSectionHTML(r)}
@@ -1917,6 +2012,11 @@ function renderResult(r) {
   `;
 
   renderIcons(box);
+
+  // 结果区里也能直接换场景，不用滚回去
+  $$('[data-persona]', box).forEach(el => {
+    activateOn(el, () => setPersona(el.dataset.persona));
+  });
 
   $$('[data-additive]', box).forEach(el => {
     activateOn(el, () => openAdditiveModal(el.dataset.additive));
@@ -1977,6 +2077,7 @@ function buildSummaryText(r) {
     `【${r.title}】`,
     `${r.category.name} · ${r.ingredients.length} 项配料 · ${r.additives.length} 种添加剂`,
     `添加剂评估：${r.grade.letter} ${r.grade.label}`,
+    r.persona && r.persona.id !== 'none' ? `场景：${r.persona.name}（参考线已按此收紧）` : '',
     r.nut.hasLeds ? `营养小叶子：${r.nut.score.toFixed(1)} / 5` : '营养小叶子：红绿灯四项未填，暂不评分',
     led ? `红绿灯：${led}` : '',
     r.allergens.length ? `致敏物质：${r.allergens.map(a => a.short).join('、')}` : '致敏物质：未检出',
@@ -2938,6 +3039,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   initNavigation();
   initFoodCategories();
+  initPersona();
   initNutritionInputs();
   initReaderInputs();
   initLabelOCR();
