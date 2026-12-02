@@ -757,6 +757,22 @@ const ADDITIVES = [
 
   // ---------------- 着色剂 ----------------
   {
+    id: 'carmine',
+    name: '胭脂虫红',
+    alias: ['洋红', '胭脂红酸'],
+    en: 'Carmine',
+    ins: '120',
+    category: 'colorant',
+    safety: 'caution',
+    safetyText: '需留意',
+    caution: '可能致敏',
+    usage: '赋予红 / 粉红色泽',
+    foods: ['肉制品', '饮料', '糖果', '糕点装饰'],
+    intro: '胭脂虫红是从胭脂虫雌虫体内提取的天然色素，主成分是胭脂红酸，耐光耐热，是少数能用在肉制品里的红色来源。',
+    adiability: 'ADI 0–5 mg/kg 体重（JECFA，以胭脂红酸计）',
+    note: '天然不等于人人安全。它可能诱发过敏，严重时出现荨麻疹甚至过敏性休克，欧美已要求标签明确标示。哮喘与食物过敏人群需要留意。'
+  },
+  {
     id: 'ponceau4r',
     name: '胭脂红',
     alias: ['丽春红4R'],

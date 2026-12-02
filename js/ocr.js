@@ -178,7 +178,8 @@ const LabelOCR = (() => {
     { id: 'protein', re: /蛋白/, unit: 'g', min: 0, max: 100 },
     { id: 'fat', re: /脂肪/, unit: 'g', min: 0, max: 100 },
     { id: 'carb', re: /碳水/, unit: 'g', min: 0, max: 100 },
-    { id: 'sugar', re: /糖/, unit: 'g', min: 0, max: 100 },
+    // 前面不能是「葡萄 / 果 / 蔗 / 白 / 红 / 砂」（葡萄糖、白砂糖），后面不能接「醇」（糖醇不是糖）
+    { id: 'sugar', re: /(?<![葡萄糖果蔗红砂])糖(?!醇)/, unit: 'g', min: 0, max: 100 },
     { id: 'sodium', re: /[钠纳]/, unit: 'mg', min: 0, max: 20000 },
     { id: 'fiber', re: /膳食纤维|纤维/, unit: 'g', min: 0, max: 100 }
   ];
@@ -230,12 +231,20 @@ const LabelOCR = (() => {
     return readAmount(zone);
   }
 
+  // 营养成分表下面往往紧跟配料表，两者只隔一个换行。
+  // 不在这里截断的话，「葡萄糖酸-δ-内酯」会被当成糖 3g、「亚硝酸钠」会被当成钠。
+  const ZONE_STOP = /配\s*料|原\s*料|致敏|过敏原|净含量|保质期|产品标准|执行标准|贮存|储存|生产日期|食用方法|温馨提示/;
+
   // 只在「营养成分表」标题之后找，否则配料里的「亚硝酸钠」「白砂糖」会被当成钠和糖
   function parseNutrition(rows) {
     const titleAt = rows.findIndex(r => /营养成分表|营养成份表|营养成分/.test(r));
     if (titleAt === -1) return { values: {}, count: 0 };
 
-    const zone = rows.slice(titleAt, titleAt + 18);
+    const zone = [];
+    for (let i = titleAt; i < Math.min(rows.length, titleAt + 18); i++) {
+      if (i > titleAt && ZONE_STOP.test(rows[i])) break;
+      zone.push(rows[i]);
+    }
     const values = {};
 
     zone.forEach(line => {
@@ -258,13 +267,19 @@ const LabelOCR = (() => {
 
   /* ---------- 对外接口 ---------- */
 
-  // 把识别出的整段文字切成「配料正文 + 项数」。单独抽出来，方便脱离引擎自测
+  // 把识别出的整段文字切成「配料正文 + 项数 + 营养」。单独抽出来，方便脱离引擎自测
   function parseText(raw) {
     const clean = tidyLines(raw);
     const block = extractBlock(clean);
     // 没认出「配料」两个字时退回整段文字，由用户自己删减，比悄悄丢掉内容好
     const items = block || clean.join('\n');
-    return { clean, block, items, count: countItems(items) };
+    return {
+      clean,
+      block,
+      items,
+      count: countItems(items),
+      nutrition: parseNutrition(clean)
+    };
   }
 
   async function recognize(file, onStage) {
@@ -279,8 +294,7 @@ const LabelOCR = (() => {
 
     const rows = lines.map(l => l.text);
     const raw = rows.join('\n');
-    const { clean, block, items, count } = parseText(raw);
-    const nutrition = parseNutrition(clean);
+    const { clean, block, items, count, nutrition } = parseText(raw);
 
     // 置信度按每行认出的字数加权，长行的分量自然更重
     let weight = 0;
