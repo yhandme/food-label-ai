@@ -36,6 +36,14 @@ function cmpNewItem(index, patch) {
   }, patch || {});
 }
 
+// 标签解读页存历史时，没起名的记录标题是「类别 · 我的解读」。
+// 原样搬进对比页会读成「我的解读整体更合适」，像是这份解读更合适，
+// 所以这种默认标题一律当作没起名，回退成「产品A」。
+function cmpCleanName(raw) {
+  const s = String(raw == null ? '' : raw).trim();
+  return /我的解读$/.test(s) ? '' : s;
+}
+
 const CompareState = {
   items: [cmpNewItem(0), cmpNewItem(1)]
 };
@@ -207,7 +215,7 @@ function analyzeCompareSide(side, index) {
   return {
     idx: index,
     key: side.label,
-    name: (side.name || '').trim() || `产品 ${side.label}`,
+    name: cmpCleanName(side.name) || `产品${side.label}`,
     category,
     side,
     ingredients,
@@ -244,8 +252,8 @@ function compareMany(items) {
   const gap = top.score - second.score;
 
   const verdict = gap < 3
-    ? { winner: null, gap, title: items.length > 2 ? '前两款咬得很近，看你在意什么' : '各有取舍，看你在意什么' }
-    : { winner: top.item, gap, title: `${top.item.name}整体更合适` };
+    ? { winner: null, gap, topScore: top.score, title: items.length > 2 ? '前两款咬得很近，看你在意什么' : '各有取舍，看你在意什么' }
+    : { winner: top.item, gap, topScore: top.score, title: `更合适的是 ${top.item.name}` };
 
   // 名次（同分并列）
   const ranks = rows.map(r => 1 + rows.filter(o => o.score > r.score).length);
@@ -433,7 +441,11 @@ function renderCompareResult(cmp) {
             ? `共 ${n} 款，综合分 ${scoreLine}（配方 55% + 营养 45%，命中过敏原额外扣分）`
             : `共 ${n} 款，只比了配方：${scoreLine}。有产品没填营养，这次不敢替你比营养`}</p>
         </div>
-        <div class="cv-score"><b>${Math.abs(verdict.gap)}</b><span>领先第 2 名</span></div>
+        <div class="cv-score">
+          <b>${verdict.topScore}</b>
+          <span>${nutComparable ? '综合分' : '配方分'}</span>
+          <span>领先第 2 名 ${Math.abs(verdict.gap)} 分</span>
+        </div>
       </div>`
     : `<div class="cmp-verdict">
         <span class="cv-tag">结论</span>
@@ -859,7 +871,7 @@ function initCompare() {
     sel.value = '';
     if (!h) return;
     CompareState.items[i] = cmpNewItem(i, {
-      name: h.title,
+      name: cmpCleanName(h.title),
       categoryId: h.categoryId || 'other',
       text: h.text || '',
       nutrition: { ...(h.nutrition || {}) }
@@ -892,7 +904,7 @@ function initCompare() {
       const h = (state.history || [])[0];
       if (!h) { toast('还没有历史记录'); return; }
       CompareState.items[0] = cmpNewItem(0, {
-        name: h.title,
+        name: cmpCleanName(h.title),
         categoryId: h.categoryId || 'other',
         text: h.text || '',
         nutrition: { ...(h.nutrition || {}) }
