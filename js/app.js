@@ -499,6 +499,16 @@ function setPersona(id) {
   Store.write(Store.PERSONA, state.persona);
   syncPersona();
   rerenderLastResult();
+  // 对比页的综合分里也有营养那 45%，场景一变，排名得跟着重算
+  if (typeof cmpRecompute === 'function') cmpRecompute();
+  // 首页样例卡与样张的叶子也是按「当前场景」算的，不刷新就会和点进去的结果对不上
+  refreshSampleScores();
+}
+
+// 首页那几块样例是按场景算出来的，场景变了要重画一遍（纯渲染，不写历史）
+function refreshSampleScores() {
+  if ($('#quickSamples')) initSamples();
+  if ($('#specimenBody')) renderSpecimen();
 }
 
 function syncPersona() {
@@ -816,6 +826,7 @@ function initLabelOCR() {
   const bar = $('#ocrBar');
   const rawBox = $('#ocrRaw');
   const rawToggle = $('#ocrRawToggle');
+  const undoBtn = $('#ocrUndo');
   const closeBtn = $('#ocrClose');
 
   // 各阶段在进度条上占的区间，比一路跳动的百分比好懂
@@ -828,6 +839,13 @@ function initLabelOCR() {
   let busy = false;
   let lastRaw = '';
   let thumbURL = '';
+  let undoText = '';   // 识别前输入框里的内容，认错了还能退回去
+
+  function setUndo(text) {
+    undoText = text || '';
+    if (!undoBtn) return;
+    undoBtn.classList.toggle('hidden', !undoText);
+  }
 
   function setState(text, tone) {
     stateEl.textContent = text;
@@ -851,6 +869,7 @@ function initLabelOCR() {
     panel.classList.remove('hidden');
     showRaw(false);
     rawToggle.classList.add('hidden');
+    setUndo('');
     track.classList.remove('is-done');
     setProgress(0);
     setState(`正在读取${WORD}`);
@@ -946,6 +965,10 @@ function initLabelOCR() {
       }
 
       if (located) {
+        // 识别会整段覆盖输入框。手打过一长串配料的人，点错一次就全没了，
+        // 所以先记下原文，在面板里留一个「恢复」的退路。
+        const prev = input.value.trim();
+        if (prev && prev !== result.text) setUndo(prev);
         input.value = result.text;
         input.dispatchEvent(new Event('input'));
       }
@@ -1070,6 +1093,16 @@ function initLabelOCR() {
     panel.classList.add('hidden');
     showRaw(false);
   });
+
+  if (undoBtn) {
+    undoBtn.addEventListener('click', () => {
+      if (!undoText) return;
+      input.value = undoText;
+      input.dispatchEvent(new Event('input'));
+      setUndo('');
+      toast('已恢复识别前的配料');
+    });
+  }
 }
 
 /* ============================================================
@@ -1098,7 +1131,7 @@ function initSamples() {
       const additives = matchAdditives(parseIngredients(s.text));
       const risk = calculateRisk(additives, parseIngredients(s.text).length);
       const g = gradeOf(risk);
-      const nut = analyzeNutrition(s.nutrition, s.categoryId === 'drink');
+      const nut = analyzeNutrition(s.nutrition, s.categoryId === 'drink', personaById(state.persona));
       return `
         <button class="quick-card" data-quick="${s.id}">
           <span class="quick-card-top">
@@ -1127,6 +1160,12 @@ function fillSample(id, scroll) {
   state.foodCategory = s.categoryId;
   state.activeSample = s.id;
   state.manual = [];
+
+  // 换了一款产品，上一款的净含量不再适用：不清掉的话，「按一份折算」会拿旧规格算新食品
+  state.netWeight = null;
+  Store.write(Store.NET_WEIGHT, 0);
+  const nwEl = $('#netWeight');
+  if (nwEl) nwEl.value = '';
 
   const input = $('#labelInput');
   input.value = s.text;
@@ -1264,7 +1303,12 @@ function buildResult() {
   const ingredients = parseIngredients(text);
   const additives = currentAdditives();
   const risk = calculateRisk(additives, ingredients.length);
-  const grade = gradeOf(risk);
+  // 空集也会算出 100 分。没给配料、也没手动添加时，A「整体良好」会被读成
+  // 「查过了，没问题」——这种情况如实标成「未评估」，不给一个漂亮的假结论。
+  const hasFormula = ingredients.length > 0 || additives.length > 0;
+  const grade = hasFormula
+    ? gradeOf(risk)
+    : { letter: '—', label: '未评估', fill: '#8A9A90', text: '#5F6F65', bg: '#F2F6F8' };
   const nutrition = readNutrition();
   const persona = personaById(state.persona);
   const netWeight = state.netWeight || null;
@@ -1278,7 +1322,7 @@ function buildResult() {
 
   return {
     text, ingredients, additives, risk, grade, nutrition, nut, allergens, userHits,
-    category, title, persona, netWeight
+    category, title, persona, netWeight, hasFormula
   };
 }
 
@@ -1339,7 +1383,8 @@ function stickerHTML(r) {
     : topCaution ? `${topCaution.name}等 ${r.risk.cautionCount} 项建议留意`
       : unknowns.length ? `${unknowns[0].name}等 ${unknowns.length} 项未收录，建议核对包装`
         : r.additives.length ? '均为知识库中安全性良好的成分'
-          : '未识别到收录的添加剂';
+          : r.hasFormula === false ? '没有配料表，只看营养'
+            : '未识别到收录的添加剂';
 
   const ledWords = r.nut.leds.map(m => `
     <span class="st-led"><i style="background:${LIGHT_LEVELS[m.light].dot}"></i>${m.nutrient.name}${LIGHT_LEVELS[m.light].word}</span>
@@ -1555,7 +1600,8 @@ function drawStickerCard(ctx, r, W) {
     : topCaution ? `${topCaution.name}等 ${r.risk.cautionCount} 项建议留意`
       : unknowns.length ? `${unknowns[0].name}等 ${unknowns.length} 项未收录，建议核对包装`
         : r.additives.length ? '均为知识库中安全性良好的成分'
-          : '未识别到收录的添加剂';
+          : r.hasFormula === false ? '没有配料表，只看营养'
+            : '未识别到收录的添加剂';
 
   ctx.font = `400 12.5px ${STICKER_FONT}`;
   const warnLines = wrapLines(ctx, warn, inner - 18, 3);
@@ -1584,7 +1630,7 @@ function drawStickerCard(ctx, r, W) {
   ctx.fillText('规则化估算 · 仅供科普', PAD, y);
   ctx.textAlign = 'right';
   ctx.fillStyle = '#9A8258';
-  ctx.fillText('食安标签通', W - PAD, y);
+  ctx.fillText('小叶子', W - PAD, y);   // 与页面上的贴纸盖章保持一致
   ctx.textAlign = 'left';
 
   const H = y + 30;
@@ -1660,7 +1706,7 @@ function gradeHeadHTML(r) {
         <div class="result-grade" style="color:${g.text}">${g.letter}</div>
         <div class="result-grade-meta">
           <strong style="color:${g.text}">${g.label}</strong>
-          <span>添加剂维度 · 参考值 ${r.risk.score} / 100</span>
+          <span>${r.hasFormula ? `添加剂维度 · 参考值 ${r.risk.score} / 100` : '没有配料表，添加剂维度未评估'}</span>
         </div>
       </div>
       <div class="result-ref">
@@ -1898,6 +1944,9 @@ function generateAdvice(r) {
   }
 
   // 添加剂
+  if (!r.hasFormula) {
+    advice.push('这次没有提供配料表，添加剂与过敏原两项没有评估，下面的结论只反映营养成分。补上配料表会更完整。');
+  }
   const alerts = r.additives.filter(a => a.safety === 'alert');
   const cautions = r.additives.filter(a => a.safety === 'caution');
   const safes = r.additives.filter(a => a.safety === 'safe');
@@ -2092,7 +2141,8 @@ function buildResultText(r) {
   lines.push(`名称：${r.title}`);
   lines.push(`类别：${r.category.name}`);
   lines.push(`配料：${r.ingredients.length} 项，识别添加剂 ${r.additives.length} 种`);
-  lines.push(`添加剂评估：${r.grade.letter} ${r.grade.label}（参考值 ${r.risk.score}/100）`);
+  lines.push(`添加剂评估：${r.grade.letter} ${r.grade.label}`
+    + (r.hasFormula ? `（参考值 ${r.risk.score}/100）` : '（没有提供配料表）'));
   lines.push(`分项：良好 ${r.risk.safeCount} · 留意 ${r.risk.cautionCount} · 关注 ${r.risk.alertCount}`
     + (r.risk.unknownCount ? ` · 未收录 ${r.risk.unknownCount}` : ''));
   lines.push('');
@@ -2183,6 +2233,11 @@ function pushHistory(r) {
     addCount: r.additives.length,
     text: r.text,
     nutrition: r.nutrition,
+    // 净含量是「这一份」的属性，不存下来重新载入后「按一份折算」就全丢了
+    netWeight: r.netWeight || null,
+    // 叶子分是按当时那个场景算的，记下来才不至于下次看到时对不上
+    personaId: r.persona ? r.persona.id : 'none',
+    personaName: r.persona && r.persona.id !== 'none' ? r.persona.name : '',
     manual: state.manual.slice(),
     allergens: state.allergens.slice()
   };
@@ -2252,7 +2307,7 @@ function renderHistory() {
       <div class="hi-grade" style="color:${h.gradeText || '#2C5F33'};background:${h.gradeBg || (h.grade === 'C' ? '#FAF0EE' : h.grade === 'B' ? '#FBF6EC' : '#E8F3EC')}">${h.grade}</div>
       <div class="hi-body">
         <strong>${escapeHTML(h.title)}</strong>
-        <span>${formatTime(h.ts)} · ${h.categoryName} · ${h.addCount} 种添加剂${h.leaf != null ? ` · 叶子 ${h.leaf.toFixed(1)}` : ''}</span>
+        <span>${formatTime(h.ts)} · ${h.categoryName} · ${h.addCount} 种添加剂${h.leaf != null ? ` · 叶子 ${h.leaf.toFixed(1)}` : ''}${h.personaName ? `（${h.personaName}）` : ''}</span>
       </div>
       <button class="hi-btn" data-restore="${h.id}" title="重新载入">${svgIcon('rotate', 14)}</button>
       <button class="hi-btn" data-del="${h.id}" title="删除">${svgIcon('trash', 14)}</button>
@@ -2279,6 +2334,10 @@ function restoreHistory(id) {
   state.foodCategory = h.categoryId || 'other';
   state.activeSample = null;
   state.manual = Array.isArray(h.manual) ? h.manual.slice() : [];
+  // 旧记录没有 netWeight 字段，读出来是 undefined，按「没填」处理
+  state.netWeight = Number(h.netWeight) > 0 ? Number(h.netWeight) : null;
+  const nwEl = $('#netWeight');
+  if (nwEl) nwEl.value = state.netWeight || '';
 
   $('#labelInput').value = h.text || '';
   const nut = h.nutrition || {};
@@ -2295,7 +2354,12 @@ function restoreHistory(id) {
 
   const panel = $('#resultPanel');
   if (panel) panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  toast('已重新载入这条记录');
+  // 场景是长期偏好，不跟着历史切换；但原来那条是按哪个场景算的，要说一声
+  if (h.personaId && h.personaId !== 'none' && h.personaId !== state.persona) {
+    toast(`这条记录原按「${personaById(h.personaId).name}」评估，现在用的是「${personaById(state.persona).name}」`);
+  } else {
+    toast('已重新载入这条记录');
+  }
 }
 
 function formatTime(ts) {
@@ -2419,7 +2483,10 @@ function openAllergenModal() {
     toast(state.allergens.length
       ? `已保存 ${state.allergens.length} 项，下次打开自动生效`
       : '已清空过敏原设置');
-    if (state.lastResult) analyzeLabel();
+    // 只重画，不重新记一条历史：改的是自己的过敏原，产品本身没变
+    rerenderLastResult();
+    // 对比页的综合分里，命中过敏原要扣分，设置变了就得一起重算
+    if (typeof cmpRecompute === 'function') cmpRecompute();
   });
 }
 
@@ -2951,7 +3018,7 @@ function renderSpecimen() {
   const additives = matchAdditives(ingredients);
   const risk = calculateRisk(additives, ingredients.length);
   const g = gradeOf(risk);
-  const nut = analyzeNutrition(s.nutrition, s.categoryId === 'drink');
+  const nut = analyzeNutrition(s.nutrition, s.categoryId === 'drink', personaById(state.persona));
   const category = FOOD_CATEGORIES.find(c => c.id === s.categoryId) || FOOD_CATEGORIES[FOOD_CATEGORIES.length - 1];
   const top = additives.find(a => a.safety === 'alert')
     || additives.find(a => a.safety === 'caution')

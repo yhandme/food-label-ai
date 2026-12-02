@@ -13,9 +13,11 @@ const CMP_MIN = 2;   // 少于两款没有「对比」可言
 const CMP_MAX = 5;   // 再多就看不下了，指标条会挤成一团
 const CMP_LETTERS = ['A', 'B', 'C', 'D', 'E'];
 
-// 对比只取这几项：全填太累，但这几项足够分出高下
-const CMP_NUTRIENTS = ['energy', 'protein', 'fat', 'carb', 'sugar', 'sodium'];
-const CMP_WEIGHT = { energy: 0.6, protein: 1.0, fat: 1.2, carb: 0.45, sugar: 1.3, sodium: 1.6 };
+// 对比只取这几项：全填太累，但这几项足够分出高下。
+// 膳食纤维必须在列：它参与叶子评分（≥3 g 加分），也是「减脂 / 久坐」场景的加分项，
+// 照片识别出来的纤维如果不进表，用户会以为那一栏没认到，分数也对不上。
+const CMP_NUTRIENTS = ['energy', 'protein', 'fat', 'carb', 'sugar', 'sodium', 'fiber'];
+const CMP_WEIGHT = { energy: 0.6, protein: 1.0, fat: 1.2, carb: 0.45, sugar: 1.3, sodium: 1.6, fiber: 0.8 };
 
 function cmpNutrientDef(id) {
   return NUTRIENTS.find(n => n.id === id);
@@ -59,8 +61,10 @@ function renderCompareCard(index) {
   if (!item) return;
   const total = CompareState.items.length;
 
+  // 「其他」默认不列出，省一排按钮；但历史记录里以「其他」存下的条目带进来时
+  // 必须有对应的 chip，否则八个类别里一个都不亮，看不出这一款被归到了哪
   const cats = FOOD_CATEGORIES
-    .filter(c => c.id !== 'other')
+    .filter(c => c.id !== 'other' || item.categoryId === 'other')
     .map(c => `<button type="button" class="cmp-cat-chip ${c.id === item.categoryId ? 'is-on' : ''}" data-cat="${c.id}" data-idx="${index}">
       <span data-icon="${c.icon}"></span>${escapeHTML(c.name)}
     </button>`)
@@ -106,7 +110,8 @@ function renderCompareCard(index) {
           <span data-icon="camera"></span>${cmpIsTouch() ? '拍照识别' : '导入照片'}
         </button>
       </div>
-      <textarea data-idx="${index}" placeholder="${escapeAttr(ph)}" spellcheck="false">${escapeHTML(item.text)}</textarea>
+      <textarea data-idx="${index}" placeholder="${escapeAttr(ph)}" spellcheck="false"
+                aria-label="${escapeAttr(item.label + ' 配料表')}">${escapeHTML(item.text)}</textarea>
       <div class="cmp-ocr-state" data-ocr-state="${index}" hidden></div>
     </div>
     <div class="cmp-field">
@@ -296,8 +301,12 @@ function compareMany(items, persona) {
 
     const present = vals.filter(v => v != null);
     const lowerBetter = !n.positive;
-    const better = present.length >= 2
-      ? (lowerBetter ? Math.min.apply(null, present) : Math.max.apply(null, present))
+    const hi = Math.max.apply(null, present);
+    const lo = Math.min.apply(null, present);
+    // 几款数值一样时没有「更优」可言：膳食纤维常常都是 0，
+    // 把 0 也标成绿色「更优」会让人以为它含纤维
+    const better = (present.length >= 2 && hi !== lo)
+      ? (lowerBetter ? lo : hi)
       : null;
     const bestIdx = better == null ? [] : vals.map((v, i) => (v === better ? i : -1)).filter(i => i >= 0);
     return { nutrient: n, vals, present, lowerBetter, better, bestIdx };
@@ -532,7 +541,7 @@ function renderCompareResult(cmp, opts) {
 
   const metricsHTML = `
     <div class="cmp-metrics">
-      ${cmpMetricBars('综合分', items.map(it => ({ label: it.key, value: (nutComparable ? it.overall : it.formulaScore) })), '', false)}
+      ${cmpMetricBars(nutComparable ? '综合分' : '配方分', items.map(it => ({ label: it.key, value: (nutComparable ? it.overall : it.formulaScore) })), '', false)}
       ${cmpMetricBars('配方安全', items.map(it => ({ label: it.key, value: it.risk.score })), '', false)}
       ${items.some(it => it.nut.hasLeds) ? cmpMetricBars('营养叶子', nutLeaves, '', false) : ''}
       ${cmpMetricBars('添加剂', items.map(it => ({ label: it.key, value: it.additives.length })), ' 种', true)}
@@ -828,9 +837,11 @@ function initComparePersona() {
     if (!btn) return;
     const id = btn.dataset.persona;
     if (personaById(id).id === state.persona) return;
-    setPersona(id);          // 写 state、存 localStorage、顺手同步标签解读页
+    setPersona(id);          // 写 state、存 localStorage、同步解读页，并重算这份对比
     syncComparePersona();
-    if (cmpRecompute()) toast(`已按「${personaById(id).name}」重算，看排名有没有变`);
+    if (CompareState.lastSides && CompareState.lastSides.length) {
+      toast(`已按「${personaById(id).name}」重算，看排名有没有变`);
+    }
   });
 
   syncComparePersona();

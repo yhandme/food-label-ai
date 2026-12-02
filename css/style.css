@@ -1885,7 +1885,12 @@ body.is-touch .is-desktop-only { display: none; }
   .mini-btn,
   .link-btn,
   .label-tools,
-  .privacy-note {
+  .privacy-note,
+  /* 对比页：输入卡片、场景条、按钮都不该印在纸上，只留结论 */
+  .cmp-persona,
+  .cmp-grid,
+  .cmp-actions,
+  .cmp-tip {
     display: none !important;
   }
 
@@ -1925,10 +1930,20 @@ body.is-touch .is-desktop-only { display: none; }
   .tag,
   .led-word,
   .leaf-block,
-  .history-item {
+  .history-item,
+  .cmp-verdict,
+  .cmp-block,
+  .cmp-head-cell,
+  .cmp-persona-sec {
     box-shadow: none !important;
     background: #FFFFFF !important;
   }
+
+  /* 对比页的营养表在屏幕上是横向滚动的，纸上得整张放得下 */
+  .cmp-nut-wrap { overflow: visible !important; }
+  .cmp-nut-table { min-width: 0 !important; width: 100% !important; }
+  .cmp-nut-table .cnt-row,
+  .cmp-nut-table .cnt-head { font-size: 8.5pt !important; }
 
   .sticker {
     border: 1px solid #C9D6CC !important;
