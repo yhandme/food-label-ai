@@ -723,11 +723,9 @@ function initLabelOCR() {
 
   // 各阶段在进度条上占的区间，比一路跳动的百分比好懂
   const PHASE = {
-    'loading tesseract core': [0, 28, '加载识别引擎'],
-    'initializing tesseract': [0, 28, '加载识别引擎'],
-    'loading language traineddata': [28, 68, '加载中文模型'],
-    'initializing api': [68, 78, '准备识别'],
-    'recognizing text': [78, 100, '正在识别文字']
+    engine: [0, 12, '加载识别引擎'],
+    det: [12, 55, '定位文字行'],
+    rec: [55, 100, '正在认字']
   };
 
   let busy = false;
@@ -783,7 +781,7 @@ function initLabelOCR() {
 
     try {
       const result = await LabelOCR.recognize(file, m => {
-        const phase = PHASE[m.status];
+        const phase = PHASE[m.stage];
         if (!phase) return;
         setState(phase[2]);
         const p = typeof m.progress === 'number' ? m.progress : 0;
