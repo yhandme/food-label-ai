@@ -165,6 +165,75 @@ const LabelOCR = (() => {
     return text.split(/[、，,；;]/).map(s => s.trim()).filter(s => s.length >= 1).length;
   }
 
+  /* ---------- 营养成分表 ---------- */
+
+  // 只认这七项的常见写法。范围是兜底：把「1100mg」读成「11000」这类离谱值挡掉，
+  // 宁可留空让用户自己填，也不往表单里塞一个错数字
+  const NUTRI_FIELDS = [
+    { id: 'energy', re: /能量|热量/, unit: 'kJ', min: 0, max: 4000 },
+    { id: 'protein', re: /蛋白/, unit: 'g', min: 0, max: 100 },
+    { id: 'fat', re: /脂肪/, unit: 'g', min: 0, max: 100 },
+    { id: 'carb', re: /碳水/, unit: 'g', min: 0, max: 100 },
+    { id: 'sugar', re: /糖/, unit: 'g', min: 0, max: 100 },
+    { id: 'sodium', re: /[钠纳]/, unit: 'mg', min: 0, max: 20000 },
+    { id: 'fiber', re: /膳食纤维|纤维/, unit: 'g', min: 0, max: 100 }
+  ];
+
+  // 从一行里取「数值 + 单位」。mg 必须排在 g 前面，
+  // 否则 1100mg 会被切成 1100m 再被当成 g
+  function readAmount(text) {
+    // 先去掉 NRV 百分比，避免把 10% 里的 10 当成含量
+    const cleaned = text.replace(/\d+(?:[.,]\d+)?\s*%/g, ' ');
+
+    const withUnit = /(\d+(?:[.,]\d+)?)\s*(kj|千焦|kcal|千卡|mg|毫克|g|克)/i.exec(cleaned);
+    if (withUnit) {
+      return {
+        value: parseFloat(withUnit[1].replace(',', '.')),
+        unit: withUnit[2].toLowerCase()
+      };
+    }
+
+    // 单位被认丢（「850 kJ」的 kJ 糊了）时退回第一个独立数字
+    const bare = /(\d+(?:[.,]\d+)?)/.exec(cleaned);
+    if (!bare) return null;
+    return { value: parseFloat(bare[1].replace(',', '.')), unit: '' };
+  }
+
+  function toFieldUnit(value, gotUnit, fieldUnit) {
+    if (gotUnit === 'kcal' || gotUnit === '千卡') return value * 4.184;   // 千卡换算成千焦
+    if (gotUnit === 'mg' || gotUnit === '毫克') {
+      return fieldUnit === 'g' ? value / 1000 : value;
+    }
+    if ((gotUnit === 'g' || gotUnit === '克') && fieldUnit === 'mg') return value * 1000;
+    return value;
+  }
+
+  // 只在「营养成分表」标题之后找，否则配料里的「亚硝酸钠」「白砂糖」会被当成钠和糖
+  function parseNutrition(rows) {
+    const titleAt = rows.findIndex(r => /营养成分表|营养成份表|营养成分/.test(r));
+    if (titleAt === -1) return { values: {}, count: 0 };
+
+    const zone = rows.slice(titleAt, titleAt + 18);
+    const values = {};
+
+    zone.forEach(line => {
+      NUTRI_FIELDS.forEach(f => {
+        if (values[f.id] != null) return;
+        if (!f.re.test(line)) return;
+
+        const got = readAmount(line.replace(f.re, ' '));
+        if (!got) return;
+
+        const v = toFieldUnit(got.value, got.unit, f.unit);
+        if (!(v >= f.min && v <= f.max)) return;
+
+        values[f.id] = Math.round(v * 10) / 10;
+      });
+    });
+
+    return { values, count: Object.keys(values).length };
+  }
+
   /* ---------- 对外接口 ---------- */
 
   async function recognize(file, onStage) {
@@ -181,6 +250,7 @@ const LabelOCR = (() => {
     const raw = rows.join('\n');
     const clean = tidyLines(raw);
     const block = extractBlock(clean);
+    const nutrition = parseNutrition(clean);
 
     // 没认出「配料」两个字时退回整段文字，由用户自己删减，比悄悄丢掉内容好
     const items = block || clean.join('\n');
@@ -198,6 +268,8 @@ const LabelOCR = (() => {
       text: items,
       block,
       raw,
+      nutrition: nutrition.values,
+      nutritionCount: nutrition.count,
       confidence: weight ? Math.round((score / weight) * 100) : 0,
       count: countItems(items),
       rows: rows.length,

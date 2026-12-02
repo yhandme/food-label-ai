@@ -782,6 +782,20 @@ function initLabelOCR() {
     toast('识别需要在本地服务下运行，双击「启动网站.bat」即可');
   }
 
+  // 识别出的营养成分填进 03 区块。已经填过的项不动，
+  // 免得把用户手动改过的数又覆盖回识别结果
+  function fillNutrition(values) {
+    let filled = 0;
+    Object.keys(values || {}).forEach(id => {
+      const el = $('#nut-' + id);
+      if (!el || el.value.trim() !== '') return;
+      el.value = values[id];
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      filled++;
+    });
+    return filled;
+  }
+
   async function run(file) {
     if (!file || busy) return;
     if (location.protocol === 'file:') {
@@ -817,7 +831,9 @@ function initLabelOCR() {
 
       // 没定位到「配料」这一段，说明照片多半没拍对，或者糊得认不出标题
       const located = !!result.block;
-      const weak = result.confidence < 70 || result.count < 3;
+      const hasNutri = result.nutritionCount > 0;
+      // 只拍到营养成分表时配料项数当然是 0，别因此把刚读出的数字一起丢掉
+      const weak = result.confidence < 70 || (located && result.count < 3);
 
       if (weak) {
         // 读不清就不往输入框里塞东西，避免把一堆乱码当成结果
@@ -829,18 +845,32 @@ function initLabelOCR() {
         return;
       }
 
-      input.value = result.text;
-      input.dispatchEvent(new Event('input'));
+      const filled = fillNutrition(result.nutrition);
+
+      if (!located && !hasNutri) {
+        setState('这张图里没找到配料表', 'warn');
+        tipEl.textContent = '换个角度，把「配料」那一段和营养成分表一起拍进来';
+        return;
+      }
+
+      if (located) {
+        input.value = result.text;
+        input.dispatchEvent(new Event('input'));
+      }
 
       if (!located) {
-        setState('没认出「配料表」三个字', 'warn');
-        tipEl.textContent = '已把整段文字填进去，删掉名称、营养成分那几行就行';
+        setState('只认出了营养成分表', 'warn');
+        tipEl.textContent = `已填 ${filled} 项营养，配料表没定位到，可以手动补或者换一张`;
       } else if (result.confidence < 82) {
         setState('识别完成，建议核对一遍', 'warn');
-        tipEl.textContent = '个别字可能认错，改一改再生成';
+        tipEl.textContent = filled
+          ? `配料已填入，另外填了 ${filled} 项营养，个别字可能认错`
+          : '个别字可能认错，改一改再生成';
       } else {
         setState('识别完成', '');
-        tipEl.textContent = TIP_LOCAL;
+        tipEl.textContent = filled
+          ? `配料和 ${filled} 项营养已填入，核对一遍再生成`
+          : TIP_LOCAL;
       }
     } catch (err) {
       track.classList.remove('is-done');
