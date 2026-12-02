@@ -1838,6 +1838,7 @@ function renderResult(r) {
     ${additiveSectionHTML(r)}
     ${allergenSectionHTML(r)}
     ${adviceSectionHTML(r)}
+    ${typeof upgradeSectionHTML === 'function' ? upgradeSectionHTML(r) : ''}
 
     <p class="result-disclaimer">评估结果由规则化知识库生成，仅供科普学习参考，不等同于权威检测结论。营养红绿灯阈值为参考值，不代表产品合格与否。</p>
   `;
@@ -2132,8 +2133,31 @@ function formatTime(ts) {
 /* ============================================================
  * 我的过敏原
  * ============================================================ */
+// 从 ?a=soy,gluten 恢复过敏原设置：换设备时靠链接带走，不用注册登录
+function readAllergensFromUrl() {
+  const m = location.search.match(/[?&]a=([^&]+)/);
+  if (!m) return null;
+  let ids = [];
+  try {
+    ids = decodeURIComponent(m[1]).split(',').map(s => s.trim()).filter(Boolean);
+  } catch (e) {
+    return null;
+  }
+  const valid = ids.filter(id => ALLERGENS.some(a => a.id === id));
+  return valid.length ? Array.from(new Set(valid)) : null;
+}
+
 function initAllergens() {
-  state.allergens = readList(Store.ALLERGEN);
+  // 恢复链接优先：用户是从另一台设备点链接过来的，以链接里的设置为准
+  const fromUrl = readAllergensFromUrl();
+  state.allergens = fromUrl || readList(Store.ALLERGEN);
+  if (fromUrl) {
+    Store.write(Store.ALLERGEN, state.allergens);
+    // 参数只用一次：留在地址栏里，之后手动改完一刷新又会被旧链接覆盖
+    try {
+      history.replaceState(null, '', location.pathname + location.hash);
+    } catch (e) { /* file:// 下可能被拦，忽略 */ }
+  }
   renderAllergenBadge();
 
   $$('#allergenBtn, #allergenBtn2, #allergenBtn3').forEach(btn => {
@@ -2174,10 +2198,14 @@ function openAllergenModal() {
       `).join('')}
     </div>
 
-    <p class="modal-note">过敏原设置只保存在你本机浏览器，不会上传。标签识别不能替代医生的诊断，严重过敏请以包装上的致敏物质提示和医生建议为准。</p>
+    <p class="modal-note">
+      设置存在<strong>这台浏览器</strong>里，下次打开自动带上；换设备时点「复制恢复链接」带走。
+      标签识别不能替代医生诊断，严重过敏请以包装上的致敏物质提示为准。
+    </p>
 
     <div class="modal-actions">
       <button class="btn btn-ghost" id="allergenClear">全部取消</button>
+      <button class="btn btn-ghost" id="allergenShare">复制恢复链接</button>
       <button class="btn btn-primary" id="allergenSave">保存设置</button>
     </div>
   `;
@@ -2198,12 +2226,22 @@ function openAllergenModal() {
     $$('[data-allergen]').forEach(b => b.classList.remove('active'));
   });
 
+  // 换设备时把勾选带走：把 id 拼进链接，打开即恢复
+  $('#allergenShare').addEventListener('click', () => {
+    if (!chosen.size) { toast('还没勾选，先选几项'); return; }
+    const base = location.origin + location.pathname;
+    const url = `${base}?a=${Array.from(chosen).join(',')}`;
+    copyText(url, '恢复链接已复制，在另一台设备打开即可');
+  });
+
   $('#allergenSave').addEventListener('click', () => {
     state.allergens = Array.from(chosen);
     Store.write(Store.ALLERGEN, state.allergens);
     renderAllergenBadge();
     closeModal();
-    toast(state.allergens.length ? `已设置 ${state.allergens.length} 项过敏原` : '已清空过敏原设置');
+    toast(state.allergens.length
+      ? `已保存 ${state.allergens.length} 项，下次打开自动生效`
+      : '已清空过敏原设置');
     if (state.lastResult) analyzeLabel();
   });
 }
@@ -2828,6 +2866,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initReaderInputs();
   initLabelOCR();
   initSamples();
+  if (typeof initCompare === 'function') initCompare();
   initAllergens();
   initLibrary();
   initChat();

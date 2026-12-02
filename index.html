@@ -33,6 +33,7 @@
     <nav class="main-nav" id="mainNav">
       <a href="#home" class="nav-link active" data-nav><span data-icon="home"></span>首页</a>
       <a href="#reader" class="nav-link" data-nav><span data-icon="scan"></span>标签解读</a>
+      <a href="#compare" class="nav-link" data-nav><span data-icon="sliders"></span>食品对比</a>
       <a href="#library" class="nav-link" data-nav><span data-icon="book"></span>添加剂科普</a>
       <a href="#assistant" class="nav-link" data-nav><span data-icon="chat"></span>问答</a>
       <a href="#tips" class="nav-link" data-nav><span data-icon="bulb"></span>安全贴士</a>
@@ -411,10 +412,77 @@
     <div class="history-panel">
       <div class="history-head">
         <h3><span data-icon="history"></span>历史记录<em id="historyCount">暂无</em></h3>
+        <button class="link-btn" id="cmpFromHistory">拿两款对比</button>
         <button class="link-btn" id="clearHistoryBtn">清空历史</button>
       </div>
       <div class="history-list" id="historyList"></div>
     </div>
+  </div>
+</section>
+
+<!-- ==================== 食品对比 ==================== -->
+<section class="page" id="compare">
+  <div class="container">
+    <div class="section-head">
+      <div class="section-head-left">
+        <span class="label">Side by side</span>
+        <h2>同类食品对比</h2>
+        <p>手里两款拿不定主意？把两份配料表放在一起，比配方、比营养、比过敏原</p>
+      </div>
+      <span class="head-aside mono">A / B</span>
+    </div>
+
+    <div class="cmp-grid">
+      <div class="cmp-card">
+        <div class="cmp-card-top">
+          <span class="cmp-badge">A</span>
+          <input class="cmp-name" id="cmpNameA" placeholder="产品名称（可留空）" maxlength="40" aria-label="A 产品名称">
+        </div>
+        <div class="cmp-cat" id="cmpCatA"></div>
+        <div class="cmp-field">
+          <div class="cmp-field-head"><span>配料表</span><span class="cmp-mini">粘贴或手打</span></div>
+          <textarea id="cmpTextA" placeholder="例如：配料：猪肉、鸡肉、水、淀粉、亚硝酸钠……" spellcheck="false"></textarea>
+        </div>
+        <div class="cmp-field">
+          <div class="cmp-field-head"><span>营养成分</span><span class="cmp-mini">每 100 g，可留空</span></div>
+          <div class="cmp-nut" id="cmpNutA"></div>
+        </div>
+        <select class="cmp-hist" id="cmpHistA" aria-label="从历史记录带入 A"></select>
+      </div>
+
+      <div class="cmp-card">
+        <div class="cmp-card-top">
+          <span class="cmp-badge">B</span>
+          <input class="cmp-name" id="cmpNameB" placeholder="产品名称（可留空）" maxlength="40" aria-label="B 产品名称">
+        </div>
+        <div class="cmp-cat" id="cmpCatB"></div>
+        <div class="cmp-field">
+          <div class="cmp-field-head"><span>配料表</span><span class="cmp-mini">粘贴或手打</span></div>
+          <textarea id="cmpTextB" placeholder="例如：配料：猪肉、水、淀粉、大豆蛋白、食用盐……" spellcheck="false"></textarea>
+        </div>
+        <div class="cmp-field">
+          <div class="cmp-field-head"><span>营养成分</span><span class="cmp-mini">每 100 g，可留空</span></div>
+          <div class="cmp-nut" id="cmpNutB"></div>
+        </div>
+        <select class="cmp-hist" id="cmpHistB" aria-label="从历史记录带入 B"></select>
+      </div>
+    </div>
+
+    <div class="cmp-actions">
+      <button class="btn btn-primary" id="cmpRunBtn">
+        <span class="icon-inline" data-icon="sliders"></span>开始对比
+      </button>
+      <button class="btn btn-ghost" id="cmpFillBtn">填一组示例</button>
+      <button class="btn btn-ghost" id="cmpClearBtn">清空</button>
+      <span class="cmp-hint">两边的类别要一致，比较才有意义</span>
+    </div>
+
+    <div id="cmpResult" class="cmp-result" aria-live="polite"></div>
+
+    <p class="cmp-tip">
+      手上只有实物？先去「标签解读」拍照或导入照片，识别完的标签会进历史记录，
+      回到这里从下拉框一键带入，不用重新输入。
+    </p>
   </div>
 </section>
 
@@ -569,6 +637,7 @@
       <div>
         <h4>Navigate</h4>
         <a href="#reader" data-nav>标签解读</a>
+        <a href="#compare" data-nav>食品对比</a>
         <a href="#library" data-nav>添加剂科普</a>
         <a href="#assistant" data-nav>食品安全问答</a>
         <a href="#tips" data-nav>安全贴士</a>
@@ -588,6 +657,8 @@
 <script src="js/icons.js"></script>
 <script src="js/data.js"></script>
 <script src="js/ocr.js"></script>
+<script src="js/upgrade.js"></script>
 <script src="js/app.js"></script>
+<script src="js/compare.js"></script>
 </body>
 </html>
