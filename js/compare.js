@@ -93,7 +93,7 @@ function renderCompareCard(index) {
     <div class="cmp-field">
       <div class="cmp-field-head">
         <span>配料表</span>
-        <button type="button" class="cmp-ocr" data-ocr="${index}" title="从包装照片识别这一款的配料与营养">
+        <button type="button" class="cmp-ocr" data-ocr="${index}" title="从包装照片识别这一款的配料与营养，也可以把照片直接拖到卡片上">
           <span data-icon="camera"></span>${cmpIsTouch() ? '拍照识别' : '导入照片'}
         </button>
       </div>
@@ -765,6 +765,60 @@ function initCompare() {
         renderCompareCard(i);
       }
     }
+  });
+
+  /* ---- 拖图进来：拖到哪一款就识别哪一款 ---- */
+  let dragIdx = -1;
+  const clearDragMarks = () => {
+    $$('#cmpGrid .cmp-card.is-drop').forEach(el => el.classList.remove('is-drop'));
+    dragIdx = -1;
+  };
+  const cardIndexAt = e => {
+    const card = e.target && e.target.closest ? e.target.closest('.cmp-card') : null;
+    if (!card) return -1;
+    const m = /^cmpCard(\d+)$/.exec(card.id || '');
+    return m ? Number(m[1]) : -1;
+  };
+
+  ['dragenter', 'dragover'].forEach(ev => {
+    grid.addEventListener(ev, e => {
+      const dt = e.dataTransfer;
+      if (!dt || Array.from(dt.types || []).indexOf('Files') === -1) return;
+      e.preventDefault();
+      dt.dropEffect = 'copy';
+      const i = cardIndexAt(e);
+      if (i === dragIdx) return;
+      clearDragMarks();
+      dragIdx = i;
+      if (i >= 0) {
+        const card = document.getElementById('cmpCard' + i);
+        if (card) card.classList.add('is-drop');
+      }
+    });
+  });
+
+  grid.addEventListener('dragleave', e => {
+    // 在卡片内部的子元素之间移动也会触发 dragleave，别把高亮闪掉
+    if (e.relatedTarget && grid.contains(e.relatedTarget)) return;
+    clearDragMarks();
+  });
+
+  grid.addEventListener('drop', e => {
+    const dt = e.dataTransfer;
+    if (!dt) return;
+    e.preventDefault();
+    const i = cardIndexAt(e);
+    clearDragMarks();
+
+    const file = dt.files && dt.files[0];
+    if (!file) return;
+    if (i >= 0) { recognizeIntoCard(i, file); return; }
+
+    // 落在两张卡片之间的缝里：还有空卡片就顺手填进去，省得再拖一次
+    const blank = CompareState.items.findIndex(it =>
+      !String(it.text || '').trim() && !Object.keys(it.nutrition || {}).length);
+    if (blank >= 0) { recognizeIntoCard(blank, file); return; }
+    toast('把照片拖到某一款卡片上，才知道这张图是给谁的');
   });
 
   // 切到对比页时把历史下拉刷一遍（初始化时 state.history 还没读出来）

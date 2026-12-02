@@ -1987,12 +1987,31 @@ body.is-touch .is-desktop-only { display: none; }
  * ============================================================ */
 .cmp-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 16px; }
 .cmp-card {
+  position: relative;
   background: #FFFFFF;
   border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 18px;
   box-shadow: var(--shadow);
   display: flex; flex-direction: column; gap: 14px;
+  transition: var(--ease);
+}
+/* 拖图进来时，指针停在哪一张就把哪一张点亮 */
+.cmp-card.is-drop {
+  border-color: var(--green);
+  background: #F7FBF7;
+  box-shadow: 0 0 0 3px var(--mint);
+}
+.cmp-card.is-drop::after {
+  content: '松手识别这一款';
+  position: absolute; inset: 0;
+  display: flex; align-items: center; justify-content: center;
+  border: 2px dashed var(--green);
+  border-radius: var(--radius);
+  background: rgba(247, 251, 247, 0.9);
+  color: var(--green-deep);
+  font-size: 13px; letter-spacing: 0.05em;
+  pointer-events: none;
 }
 .cmp-card-top { display: flex; align-items: center; gap: 10px; }
 .cmp-del {

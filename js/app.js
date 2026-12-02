@@ -951,6 +951,25 @@ function initLabelOCR() {
     if (e.detail) run(e.detail);
   });
 
+  // 图片拖到识别区以外的地方时，浏览器会把它当成「打开这个文件」直接跳走，
+  // 输入框里填的东西全没了。这里兜住，只提示该往哪儿拖，不跳转。
+  ['dragover', 'drop'].forEach(ev => {
+    document.addEventListener(ev, e => {
+      const dt = e.dataTransfer;
+      if (!dt || Array.from(dt.types || []).indexOf('Files') === -1) return;
+      e.preventDefault();
+      if (ev !== 'drop') return;
+      const t = e.target;
+      if (t && t.closest && (t.closest('#cmpGrid') || t.closest('#labelBlock'))) return;
+      const cmpPage = $('#compare');
+      if (cmpPage && cmpPage.classList.contains('active')) {
+        toast('把照片拖到某一款卡片上，才知道这张图是给谁的');
+      } else if (reader.classList.contains('active')) {
+        toast('把照片拖到左边的识别区上');
+      }
+    });
+  });
+
   rawToggle.addEventListener('click', () => {
     if (!lastRaw) return;
     const open = rawBox.classList.contains('hidden');
