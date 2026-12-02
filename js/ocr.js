@@ -136,28 +136,32 @@ const LabelOCR = (() => {
 
   // 配料表在标签上通常以「配料」开头，到营养成分表、致敏提示为止
   const START = /配\s*料\s*(?:表|清单)?\s*[：:]?/;
+  // 兜底：「料」这个字很小，常被认丢，只剩「配：」；「原料：」也是常见写法。
+  // 只认「配」或「原料」紧跟冒号，不至于把「配方」「搭配」当成开头
+  const START_LOOSE = /(?:原\s*料|配)\s*[：:]/;
   // 「致敏物质提示」偶尔会被认成「致数物质提示」，留一个字的余量，别让错字把截断整条废掉
   const STOP = /(营养成分表|营养成份表|致敏|致.物质|过敏原|净含量|保质期|贮存|储存|保存|生产日期|执行标准|产品标准|食用方法|产地|规格|温馨提示|服务热线|电话|地址|客服)/;
 
   function extractBlock(lines) {
     const joined = lines.join('\n');
-    const startAt = joined.search(START);
-    if (startAt === -1) return '';
 
-    let body = joined.slice(startAt).replace(START, '');
+    let m = START.exec(joined);
+    let re = START;
+    if (!m) { m = START_LOOSE.exec(joined); re = START_LOOSE; }
+    if (!m) return '';
+
+    let body = joined.slice(m.index).replace(re, '');
     const stopAt = body.search(STOP);
     if (stopAt !== -1) body = body.slice(0, stopAt);
 
     const rows = body.split(/\n+/).map(s => s.trim()).filter(Boolean);
     if (!rows.length) return '';
 
-    // 印刷时换行多落在顿号之后，所以断行一般能直接接上。
-    // 万一某行没以分隔符收尾，补一个顿号，避免两项配料粘成一项
-    return rows.reduce((acc, row, i) => {
-      if (i === 0) return row;
-      const prev = acc[acc.length - 1];
-      return acc + (/[、，,；;：:（(]$/.test(prev) ? '' : '、') + row;
-    }, '');
+    // 中文标签是两端对齐排版，换行经常断在词中间（「乙酰化二淀 / 粉磷酸酯」），
+    // 所以断行处不加分隔符，直接接回去；真要分隔的地方，标签本身已经印了顿号。
+    // 早先的写法会给所有没以顿号收尾的断行补一个「、」，把「乙酰化二淀粉磷酸酯」
+    // 拆成了两项不存在的配料，字典型添加剂也就认不出来了
+    return rows.join('');
   }
 
   function countItems(text) {
@@ -254,6 +258,15 @@ const LabelOCR = (() => {
 
   /* ---------- 对外接口 ---------- */
 
+  // 把识别出的整段文字切成「配料正文 + 项数」。单独抽出来，方便脱离引擎自测
+  function parseText(raw) {
+    const clean = tidyLines(raw);
+    const block = extractBlock(clean);
+    // 没认出「配料」两个字时退回整段文字，由用户自己删减，比悄悄丢掉内容好
+    const items = block || clean.join('\n');
+    return { clean, block, items, count: countItems(items) };
+  }
+
   async function recognize(file, onStage) {
     const startedAt = performance.now();
 
@@ -266,12 +279,8 @@ const LabelOCR = (() => {
 
     const rows = lines.map(l => l.text);
     const raw = rows.join('\n');
-    const clean = tidyLines(raw);
-    const block = extractBlock(clean);
+    const { clean, block, items, count } = parseText(raw);
     const nutrition = parseNutrition(clean);
-
-    // 没认出「配料」两个字时退回整段文字，由用户自己删减，比悄悄丢掉内容好
-    const items = block || clean.join('\n');
 
     // 置信度按每行认出的字数加权，长行的分量自然更重
     let weight = 0;
@@ -289,7 +298,7 @@ const LabelOCR = (() => {
       nutrition: nutrition.values,
       nutritionCount: nutrition.count,
       confidence: weight ? Math.round((score / weight) * 100) : 0,
-      count: countItems(items),
+      count,
       rows: rows.length,
       boxes: boxCount,
       ms: Math.round(performance.now() - startedAt),
@@ -303,5 +312,5 @@ const LabelOCR = (() => {
     enginePromise = null;
   }
 
-  return { recognize, dispose };
+  return { recognize, dispose, parseText };
 })();
