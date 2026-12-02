@@ -247,6 +247,26 @@ function personaFindings(r, persona) {
 
 /* ---------- 结果区 ---------- */
 
+// 「参考线动了哪几条」的 chips；extra 是右侧那句补充说明
+function personaChangesHTML(changes, extra) {
+  const chips = (changes || [])
+    .map(c => `<span class="pl-chip">${c.name}线 ${c.from} → <b>${c.to}</b> ${c.unit}</span>`)
+    .join('');
+  const tail = extra ? `<span class="pl-chip is-plain">${extra}</span>` : '';
+  return (chips || tail) ? `<div class="persona-lines">${chips}${tail}</div>` : '';
+}
+
+function personaListHTML(findings) {
+  return `<div class="persona-list">${(findings || []).map(f => `
+    <div class="persona-item is-${f.kind}">
+      <span class="pi-tag">${PERSONA_TAGS[f.kind]}</span>
+      <div class="pi-body">
+        <strong>${f.title}</strong>
+        <p>${f.detail}</p>
+      </div>
+    </div>`).join('')}</div>`;
+}
+
 function personaSectionHTML(r) {
   const persona = r.persona;
   if (!persona || persona.id === 'none') {
@@ -264,29 +284,14 @@ function personaSectionHTML(r) {
   const findings = personaFindings(r, persona);
   const changes = personaLineChanges(persona, r.nut.isDrink);
 
-  const changeHTML = changes.length ? `
-    <div class="persona-lines">
-      ${changes.map(c => `<span class="pl-chip">${c.name}线 ${c.from} → <b>${c.to}</b> ${c.unit}</span>`).join('')}
-      ${r.netWeight ? `<span class="pl-chip is-plain">按一份 ${r.netWeight} g 折算</span>` : ''}
-    </div>` : '';
-
-  const listHTML = findings.map(f => `
-    <div class="persona-item is-${f.kind}">
-      <span class="pi-tag">${PERSONA_TAGS[f.kind]}</span>
-      <div class="pi-body">
-        <strong>${f.title}</strong>
-        <p>${f.detail}</p>
-      </div>
-    </div>`).join('');
-
   return `
     <section class="rsec persona-sec is-on">
       <div class="block-title">
         <span data-icon="${persona.icon}"></span>对你（${persona.name}）来说
         <em class="block-note">参考线已按这个场景调整</em>
       </div>
-      ${changeHTML}
-      <div class="persona-list">${listHTML}</div>
+      ${personaChangesHTML(changes, r.netWeight ? `按一份 ${r.netWeight} g 折算` : '')}
+      ${personaListHTML(findings)}
       <div class="persona-foot">
         <div class="persona-pick">${PERSONAS.map(p => `
           <button type="button" class="persona-mini ${p.id === persona.id ? 'active' : ''}" data-persona="${p.id}">

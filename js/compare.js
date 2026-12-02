@@ -45,7 +45,8 @@ function cmpCleanName(raw) {
 }
 
 const CompareState = {
-  items: [cmpNewItem(0), cmpNewItem(1)]
+  items: [cmpNewItem(0), cmpNewItem(1)],
+  lastSides: null   // 上一次真正比过的那几份，换场景时拿来重算
 };
 
 /* ------------------------------------------------------------
@@ -145,6 +146,13 @@ function renderCompareCards() {
   renderCompareGrid();
 }
 
+// 输入一变，上一次的结论连同「记住的那几份」一起作废
+function cmpDropResult() {
+  CompareState.lastSides = null;
+  const box = $('#cmpResult');
+  if (box) box.innerHTML = '';
+}
+
 /* 历史下拉：历史一变就得重刷。之前它只在 initCompare 里渲染一次，
  * 而那一刻 state.history 还没从 localStorage 读出来，于是下拉永远是空的、
  * 还是禁用的——照片识别完也带不进来。 */
@@ -174,8 +182,7 @@ function addCompareCard() {
     categoryId: last ? last.categoryId : 'meat'
   }));
   // 结果对应的是旧的几款，加了新的一款就先撤掉，免得看了个过期的结论
-  const box = $('#cmpResult');
-  if (box) box.innerHTML = '';
+  cmpDropResult();
   renderCompareGrid();
   const ni = CompareState.items.length - 1;
   const card = $('#cmpCard' + ni);
@@ -192,8 +199,7 @@ function removeCompareCard(index) {
   CompareState.items.splice(index, 1);
   // 字母按位置重排，始终是 A、B、C… 连续的
   CompareState.items.forEach((it, i) => { it.label = CMP_LETTERS[i]; });
-  const box = $('#cmpResult');
-  if (box) box.innerHTML = '';
+  cmpDropResult();
   renderCompareGrid();
   toast('已移除一款');
 }
@@ -201,12 +207,13 @@ function removeCompareCard(index) {
 /* ------------------------------------------------------------
  * 解析一款
  * ---------------------------------------------------------- */
-function analyzeCompareSide(side, index) {
+function analyzeCompareSide(side, index, persona) {
   const ingredients = parseIngredients(side.text);
   const additives = matchAdditives(ingredients);
   const risk = calculateRisk(additives, ingredients.length);
   const grade = gradeOf(risk);
-  const nut = analyzeNutrition(side.nutrition, side.categoryId === 'drink');
+  // 场景只改营养这一半的参考线；配方部分跟人无关，换谁来都是同一套风险分
+  const nut = analyzeNutrition(side.nutrition, side.categoryId === 'drink', persona);
   const allergens = detectAllergens(ingredients, additives);
   const mine = allergens.filter(a => state.allergens.includes(a.id));
   const category = FOOD_CATEGORIES.find(c => c.id === side.categoryId) || FOOD_CATEGORIES[FOOD_CATEGORIES.length - 1];
@@ -237,7 +244,8 @@ function analyzeCompareSide(side, index) {
 /* ------------------------------------------------------------
  * 对比计算（2 – 5 款通用）
  * ---------------------------------------------------------- */
-function compareMany(items) {
+function compareMany(items, persona) {
+  persona = persona || personaById(state.persona);
   // 有一款没填营养，营养分就不在同一个尺度上，全部退回只比配方
   const allNut = items.every(it => it.nut.hasLeds);
   const rows = items.map(it => ({
@@ -297,7 +305,7 @@ function compareMany(items) {
 
   const cmp = {
     items, rows, ranked, ranks, verdict, nutComparable: allNut,
-    sharedAll, uniques, partial, nutRows, gap
+    sharedAll, uniques, partial, nutRows, gap, persona
   };
   cmp.reasons = compareReasons(cmp);
   return cmp;
@@ -307,8 +315,10 @@ function compareMany(items) {
  * 结论理由：拿第一名跟第二名比，说得具体一点
  * ---------------------------------------------------------- */
 function compareReasons(cmp) {
-  const { items, nutRows } = cmp;
+  const { items, nutRows, persona } = cmp;
   const reasons = [];
+  // 场景里被收紧的那一项，才是这个人真正在意的，讲差距时优先讲它
+  const weightOf = id => (CMP_WEIGHT[id] || 1) * (persona && persona.tighten && persona.tighten[id] ? 1.4 : 1);
 
   // 1. 添加剂数量
   const counts = items.map(it => it.additives.length);
@@ -362,7 +372,7 @@ function compareReasons(cmp) {
     .map(r => {
       const hi = Math.max.apply(null, r.present);
       const lo = Math.min.apply(null, r.present);
-      return { row: r, rank: ((hi - lo) / Math.max(hi, 1)) * (CMP_WEIGHT[r.nutrient.id] || 1), hi, lo };
+      return { row: r, rank: ((hi - lo) / Math.max(hi, 1)) * weightOf(r.nutrient.id), hi, lo };
     })
     .sort((x, y) => y.rank - x.rank);
 
@@ -370,9 +380,11 @@ function compareReasons(cmp) {
     const { row, hi, lo } = graded[0];
     const pct = Math.round((1 - lo / Math.max(hi, 1)) * 100);
     const bestNames = row.bestIdx.map(i => items[i].name).join('、');
+    const tuned = persona && persona.id !== 'none' && persona.tighten && persona.tighten[row.nutrient.id];
     reasons.push({
       favor: row.bestIdx.length === 1 ? items[row.bestIdx[0]].key : 'both',
       text: `${bestNames}的${row.nutrient.name}${row.lowerBetter ? '低' : '高'} ${pct}%（${lo} vs ${hi} ${row.nutrient.unit}）`
+        + (tuned ? `，这一项在「${persona.name}」里更要紧` : '')
     });
   }
 
@@ -421,7 +433,7 @@ function cmpMetricBars(label, rows, unit, lowerBetter) {
   </div>`;
 }
 
-function renderCompareResult(cmp) {
+function renderCompareResult(cmp, opts) {
   const box = $('#cmpResult');
   if (!box) return;
 
@@ -430,15 +442,26 @@ function renderCompareResult(cmp) {
   const idxOf = {};
   items.forEach((it, i) => { idxOf[it.key] = i; });
 
+  const persona = cmp.persona;
+  const personaOn = !!(persona && persona.id !== 'none');
+  // 几款都是饮料时才用饮料线，混着就不替它们挑线了
+  const allDrink = items.every(it => it.nut.isDrink);
+  const changes = personaOn ? personaLineChanges(persona, allDrink) : [];
+
   /* ---- 结论 ---- */
   const scoreLine = rows.map(r => `${r.label} ${r.score}`).join(' · ');
+  const basisNote = nutComparable
+    ? (personaOn
+      ? `配方 55% + 营养 45%，营养按「${persona.name}」的参考线算，命中过敏原额外扣分`
+      : '配方 55% + 营养 45%，命中过敏原额外扣分')
+    : '';
   const winnerHTML = verdict.winner
     ? `<div class="cmp-verdict is-decided">
         <span class="cv-tag">结论</span>
         <div class="cv-main">
           <strong>${escapeHTML(verdict.title)}</strong>
           <p>${nutComparable
-            ? `共 ${n} 款，综合分 ${scoreLine}（配方 55% + 营养 45%，命中过敏原额外扣分）`
+            ? `共 ${n} 款，综合分 ${scoreLine}（${basisNote}）`
             : `共 ${n} 款，只比了配方：${scoreLine}。有产品没填营养，这次不敢替你比营养`}</p>
         </div>
         <div class="cv-score">
@@ -463,6 +486,28 @@ function renderCompareResult(cmp) {
           : `<span class="cv-favor is-${idxOf[r.favor]}">${r.favor}</span>`
       }<span>${escapeHTML(r.text)}</span></li>`).join('')}</ul>`
     : '';
+
+  /* ---- 场景：只对排在这款解释，不逐款铺开 ---- */
+  const focus = verdict.winner || (cmp.ranked[0] && cmp.ranked[0].item);
+  const pFindings = (personaOn && focus)
+    ? personaFindings({
+      nut: focus.nut,
+      ingredients: focus.ingredients,
+      additives: focus.additives,
+      netWeight: focus.side.netWeight
+    }, persona)
+    : [];
+
+  const personaHTML = (personaOn && pFindings.length) ? `
+    <section class="cmp-persona-sec">
+      <div class="cpp-head">
+        <span data-icon="${persona.icon}"></span>
+        <strong>对你（${persona.name}）来说</strong>
+        <em>${verdict.winner ? `排第一的是 ${escapeHTML(focus.name)}` : `目前排在前面的是 ${escapeHTML(focus.name)}`}，单独看它的数字</em>
+      </div>
+      ${personaChangesHTML(changes)}
+      ${personaListHTML(pFindings)}
+    </section>` : '';
 
   /* ---- 每款抬头（带名次） ---- */
   const headHTML = `
@@ -555,6 +600,7 @@ function renderCompareResult(cmp) {
   box.innerHTML = `
     ${winnerHTML}
     ${reasonsHTML}
+    ${personaHTML}
     ${headHTML}
     ${metricsHTML}
     <div class="cmp-block">
@@ -566,18 +612,21 @@ function renderCompareResult(cmp) {
       ${nutHTML}
     </div>
     ${adviceHTML}
-    <p class="cmp-note">对比结果来自这几份标签上的配料与营养数字，不能代替抽检结果；同一款产品的不同批次也可能有差异。</p>`;
+    <p class="cmp-note">对比结果来自这几份标签上的配料与营养数字，不能代替抽检结果；同一款产品的不同批次也可能有差异。${personaOn ? '场景只换参考线，不是医学建议。' : ''}</p>`;
 
   renderIcons(box);
-  box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  // 换场景时结果已经显示在眼前，再滚动一次反而把人甩回顶部
+  if (!opts || !opts.quiet) box.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
 /* ------------------------------------------------------------
  * 交互
  * ---------------------------------------------------------- */
 function runCompare() {
-  const all = CompareState.items.map((side, i) => analyzeCompareSide(side, i));
+  const persona = personaById(state.persona);
+  const all = CompareState.items.map((side, i) => analyzeCompareSide(side, i, persona));
   const usable = all.filter(a => a.ingredients.length >= 3);
+  CompareState.lastSides = null;
 
   if (usable.length < CMP_MIN) {
     const short = all.filter(a => a.ingredients.length > 0 && a.ingredients.length < 3);
@@ -598,7 +647,19 @@ function runCompare() {
   usable.forEach(a => { cats[a.category.id] = 1; });
   if (Object.keys(cats).length > 1) toast('几款的类别不一致，对比意义不大，已按各自的类别算');
 
-  renderCompareResult(compareMany(usable));
+  // 记住这次比的是哪几份，换场景时原样重算一遍
+  CompareState.lastSides = usable.map(a => ({ side: a.side, idx: a.idx }));
+  renderCompareResult(compareMany(usable, persona));
+}
+
+// 换场景：配方不动，营养那一半按新线重算，排名可能因此换人
+function cmpRecompute() {
+  const sides = CompareState.lastSides;
+  if (!sides || !sides.length) return false;
+  const persona = personaById(state.persona);
+  const items = sides.map(s => analyzeCompareSide(s.side, s.idx, persona));
+  renderCompareResult(compareMany(items, persona), { quiet: true });
+  return true;
 }
 
 function fillCompareSample() {
@@ -622,8 +683,7 @@ function fillCompareSample() {
     })
   ];
 
-  const box = $('#cmpResult');
-  if (box) box.innerHTML = '';
+  cmpDropResult();
   renderCompareGrid();
   toast('已填入三款示例，直接点「开始对比」');
 }
@@ -724,8 +784,7 @@ async function recognizeIntoCard(index, file) {
     setCardOcrState(index, line, located && !keptOld ? 'ok' : 'warn');
 
     // 内容变了，上一次的结论作废
-    const box = $('#cmpResult');
-    if (box) box.innerHTML = '';
+    cmpDropResult();
   } catch (err) {
     setCardOcrState(index, (err && err.message ? err.message : '识别没有成功') + '，可以手打或粘贴', 'bad');
     if (card) card.classList.remove('is-ocr-busy');
@@ -734,8 +793,52 @@ async function recognizeIntoCard(index, file) {
   }
 }
 
+/* ------------------------------------------------------------
+ * 场景：对比页同样的一套 chips
+ * 场景不重算配方（配方跟人无关），只把营养那 45% 的参考线换个标准，
+ * 所以换场景有可能换掉第一名——这正是要看的东西。
+ * ---------------------------------------------------------- */
+function syncComparePersona() {
+  const p = personaById(state.persona);
+  const note = $('#cmpPersonaNote');
+  if (note) {
+    note.textContent = p.id === 'none'
+      ? '不设定场景时按通用参考线比：钠 600 mg、糖 22.5 g（每 100 g）'
+      : `${p.tagline}——营养按这个场景的线重算，配方分不变`;
+    note.classList.toggle('is-on', p.id !== 'none');
+  }
+  $$('#cmpPersonaChips [data-persona]').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.persona === p.id);
+  });
+}
+
+function initComparePersona() {
+  const box = $('#cmpPersonaChips');
+  if (!box) return;
+
+  box.innerHTML = PERSONAS.map(p => `
+    <button type="button" class="persona-mini ${p.id === state.persona ? 'active' : ''}"
+            data-persona="${p.id}" title="${escapeAttr(p.tagline)}">
+      <span data-icon="${p.icon}"></span>${p.name}
+    </button>`).join('');
+  renderIcons(box);
+
+  box.addEventListener('click', e => {
+    const btn = e.target.closest ? e.target.closest('[data-persona]') : null;
+    if (!btn) return;
+    const id = btn.dataset.persona;
+    if (personaById(id).id === state.persona) return;
+    setPersona(id);          // 写 state、存 localStorage、顺手同步标签解读页
+    syncComparePersona();
+    if (cmpRecompute()) toast(`已按「${personaById(id).name}」重算，看排名有没有变`);
+  });
+
+  syncComparePersona();
+}
+
 function initCompare() {
   renderCompareGrid();
+  initComparePersona();
 
   const grid = $('#cmpGrid');
   if (!grid) return;
@@ -890,8 +993,7 @@ function initCompare() {
   if (clearBtn) {
     clearBtn.addEventListener('click', () => {
       CompareState.items = [cmpNewItem(0), cmpNewItem(1)];
-      const box = $('#cmpResult');
-      if (box) box.innerHTML = '';
+      cmpDropResult();
       renderCompareGrid();
       toast('已清空');
     });

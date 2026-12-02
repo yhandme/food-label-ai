@@ -2419,6 +2419,44 @@ body.is-touch .is-desktop-only { display: none; }
 
 .persona-note { margin-top: 9px; font-size: 10.5px; line-height: 1.75; color: var(--faint); }
 
+/* 对比页顶部的「谁在吃」 */
+.cmp-persona {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 10px 16px;
+  margin-bottom: 16px; padding: 12px 16px;
+  background: #FFFFFF; border: 1px solid var(--border-soft);
+  border-radius: var(--radius); box-shadow: var(--shadow);
+}
+.cp-lead { display: flex; flex-direction: column; gap: 1px; flex-shrink: 0; }
+.cp-lead .label { font-size: 9.5px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+.cp-lead strong { font-size: 13px; font-weight: 500; color: var(--ink); }
+.cmp-persona .persona-pick { flex: 1 1 auto; }
+.cp-note { flex: 1 1 240px; font-size: 11px; line-height: 1.7; color: var(--faint); text-align: right; }
+.cp-note.is-on { color: var(--green-deep); }
+
+/* 对比结论里的「对你来说」 */
+.cmp-persona-sec {
+  margin-top: 14px; padding: 14px 16px;
+  background: #FAFDFA;
+  border: 1px solid var(--mint-line);
+  border-left: 3px solid var(--green);
+  border-radius: var(--radius-sm);
+}
+.cpp-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.cpp-head [data-icon] { font-size: 14px; color: var(--green); }
+.cpp-head strong { font-size: 13.5px; font-weight: 600; color: var(--green-deep); }
+.cpp-head em { font-style: normal; font-size: 11px; color: var(--muted); }
+.cmp-persona-sec .persona-lines { margin-bottom: 10px; }
+.cmp-persona-sec .persona-item { background: #FFFFFF; }
+
+@media (max-width: 720px) {
+  .cmp-persona { padding: 10px 12px; gap: 8px 10px; }
+  .cp-lead { flex-direction: row; align-items: baseline; gap: 6px; }
+  .cp-lead .label { display: none; }
+  .cmp-persona .persona-mini { padding: 3px 9px; font-size: 11px; }
+  .cp-note { text-align: left; flex-basis: 100%; line-height: 1.6; }
+  .cmp-persona-sec { padding: 12px 13px; }
+}
+
 @media (max-width: 720px) {
   .persona-item { padding: 10px 11px; }
   .pi-tag { font-size: 10px; }
