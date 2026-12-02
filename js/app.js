@@ -706,9 +706,14 @@ function initLabelOCR() {
   const isTouch = document.body.classList.contains('is-touch');
   const hintEl = $('#labelHint');
   if (hintEl) {
-    hintEl.textContent = isTouch
-      ? '拍照、导入照片或手打，识别结果可以改'
-      : '导入照片、拖进来或粘贴截图，识别结果可以改';
+    if (location.protocol === 'file:') {
+      // 提前说，别等选完图再报错
+      hintEl.textContent = '识别需要本地服务：双击「启动网站.bat」后从 http://localhost:8765 打开';
+    } else {
+      hintEl.textContent = isTouch
+        ? '拍照、导入照片或手打，识别结果可以改'
+        : '导入照片、拖进来或粘贴截图，识别结果可以改';
+    }
   }
 
   const thumb = $('#ocrThumb');
@@ -765,8 +770,24 @@ function initLabelOCR() {
     thumb.src = thumbURL;
   }
 
+  // 双击 index.html 打开时是 file:// 协议，浏览器不允许 fetch 本地模型文件，
+  // 识别必然失败。与其让人对着「识别没有成功」猜，不如直接说清楚怎么开。
+  function explainFileProtocol() {
+    panel.classList.remove('hidden');
+    track.classList.remove('is-done');
+    setProgress(0);
+    setState('要用本地服务打开才能识别', 'bad');
+    metaEl.textContent = '当前是双击打开的文件，浏览器读不到识别模型';
+    tipEl.textContent = '双击项目里的「启动网站.bat」，或在项目目录运行 python -m http.server 8765，再打开 http://localhost:8765';
+    toast('识别需要在本地服务下运行，双击「启动网站.bat」即可');
+  }
+
   async function run(file) {
     if (!file || busy) return;
+    if (location.protocol === 'file:') {
+      explainFileProtocol();
+      return;
+    }
     if (file.type && !/^image\//.test(file.type)) {
       toast('请选一张图片');
       return;
