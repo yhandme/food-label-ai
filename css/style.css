@@ -2148,17 +2148,34 @@ body.is-touch .is-desktop-only { display: none; }
 }
 .cmp-nut-cell input:focus { outline: none; }
 
-.cmp-hist {
-  font-family: inherit; font-size: 11.5px; color: var(--muted);
+.cmp-hist-btn {
+  width: 100%; margin-top: 2px;
+  font-family: inherit; font-size: 12.5px; color: var(--muted);
   border: 1px solid var(--border); border-radius: 8px;
-  padding: 6px 8px; background: #FFFFFF;
+  padding: 8px 11px; background: #FFFFFF;
+  cursor: pointer; text-align: left; transition: var(--ease);
 }
-.cmp-hist:disabled { color: var(--faint); background: #FAFAF7; }
+.cmp-hist-btn:hover:not(:disabled) { border-color: var(--green); color: var(--ink); }
+.cmp-hist-btn:disabled { color: var(--faint); background: #FAFAF7; cursor: default; }
+
+/* 历史带入弹窗的条目 */
+.hist-pick-list { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
+.hist-pick {
+  display: flex; align-items: center; gap: 10px;
+  width: 100%; text-align: left;
+  font-family: inherit;
+  padding: 10px 12px;
+  border: 1px solid var(--border-soft); border-radius: var(--radius-sm);
+  background: #FDFDFB; cursor: pointer; transition: var(--ease);
+}
+.hist-pick:hover { border-color: var(--green); background: #F4F8F4; }
+.hist-pick .hi-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.hist-pick .hi-body strong { font-size: 13.5px; font-weight: 500; color: var(--ink); }
+.hist-pick .hi-body > span { font-size: 11.5px; color: var(--faint); }
 
 /* 触屏设备：iOS Safari 对字号 <16px 的输入控件聚焦时会强制放大页面，
  * 选完还缩不回去，看起来像页面坏了；顺便把点击区加大 */
 @media (pointer: coarse) {
-  .cmp-hist { font-size: 16px; padding: 9px 11px; }
   .cmp-name { font-size: 16px; }
   .cmp-nut-cell input { font-size: 16px; }
   .cmp-grid textarea { font-size: 16px; }

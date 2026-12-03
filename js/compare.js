@@ -83,11 +83,6 @@ function renderCompareCard(index) {
   }).join('');
 
   const hist = (state.history || []).slice(0, 8);
-  const histOpts = `<option value="">从历史记录带入…</option>` + hist.map(h => {
-    const t = new Date(h.ts);
-    const stamp = `${t.getMonth() + 1}/${t.getDate()} ${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`;
-    return `<option value="${escapeAttr(h.id)}">${escapeHTML(h.title)} · ${stamp}</option>`;
-  }).join('');
 
   const ph = index === 0
     ? '例如：配料：猪肉、鸡肉、水、淀粉、亚硝酸钠……'
@@ -107,7 +102,7 @@ function renderCompareCard(index) {
       <div class="cmp-field-head">
         <span>配料表</span>
         <button type="button" class="cmp-ocr" data-ocr="${index}" title="从包装照片识别这一款的配料与营养，也可以把照片直接拖到卡片上">
-          <span data-icon="camera"></span>${cmpIsTouch() ? '拍照识别' : '导入照片'}
+          <span data-icon="camera"></span>${cmpIsTouch() ? '拍照 / 相册' : '导入照片'}
         </button>
       </div>
       <textarea data-idx="${index}" placeholder="${escapeAttr(ph)}" spellcheck="false"
@@ -118,7 +113,8 @@ function renderCompareCard(index) {
       <div class="cmp-field-head"><span>营养成分</span><span class="cmp-mini">每 100 g，可留空</span></div>
       <div class="cmp-nut">${nuts}</div>
     </div>
-    <select class="cmp-hist" data-hist="${index}" aria-label="从历史记录带入 ${item.label}" ${hist.length ? '' : 'disabled'}>${histOpts}</select>`;
+    <button type="button" class="cmp-hist-btn" data-hist="${index}" ${hist.length ? '' : 'disabled'}
+            title="从解读页存下的记录里选一条，填进 ${item.label} 卡">${hist.length ? `从历史带入（${hist.length} 条）` : '暂无历史记录'}</button>`;
 
   // 单独重画一张卡片（换类别、识别完、从历史带入）时，也得把图标补上：
   // 整页重画有 renderCompareGrid 兜底，单张没有，之前换一次类别整张卡的
@@ -174,23 +170,65 @@ function cmpMarkStale() {
   hint.classList.toggle('hidden', !(box && box.innerHTML.trim()));
 }
 
-/* 历史下拉：历史一变就得重刷。之前它只在 initCompare 里渲染一次，
- * 而那一刻 state.history 还没从 localStorage 读出来，于是下拉永远是空的、
- * 还是禁用的——照片识别完也带不进来。 */
+/* 历史带入按钮：历史一变就得重刷计数与禁用态。之前它只在 initCompare 里
+ * 渲染一次，而那一刻 state.history 还没从 localStorage 读出来，
+ * 于是按钮永远是「暂无历史记录」——照片识别完也带不进来。 */
 function refreshCompareHistory() {
   const hist = (state.history || []).slice(0, 8);
   CompareState.items.forEach((_, i) => {
-    const sel = document.querySelector('[data-hist="' + i + '"]');
-    if (!sel) return;
-    const cur = sel.value;
-    sel.innerHTML = `<option value="">从历史记录带入…</option>` + hist.map(h => {
-      const t = new Date(h.ts);
-      const stamp = `${t.getMonth() + 1}/${t.getDate()} ${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`;
-      return `<option value="${escapeAttr(h.id)}">${escapeHTML(h.title)} · ${stamp}</option>`;
-    }).join('');
-    if (cur) sel.value = cur;
-    sel.disabled = !hist.length;
+    const btn = document.querySelector('[data-hist="' + i + '"]');
+    if (!btn) return;
+    btn.disabled = !hist.length;
+    btn.textContent = hist.length ? `从历史带入（${hist.length} 条）` : '暂无历史记录';
   });
+}
+
+/* 历史带入改用应用内弹窗：手机上原生 <select> 在微信 XWeb 等内核里
+ * 有点击无响应、聚焦缩放等怪癖，弹窗行为完全可控 */
+function openHistoryPicker(i) {
+  const hist = (state.history || []).slice(0, 8);
+  if (!hist.length) { toast('还没有历史记录：先去「标签解读」生成一次'); return; }
+  cmpHistTarget = i;
+
+  const rows = hist.map(h => {
+    const t = new Date(h.ts);
+    const stamp = `${t.getMonth() + 1}/${t.getDate()} ${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`;
+    const nut = Object.keys(h.nutrition || {}).length ? ` · ${Object.keys(h.nutrition).length} 项营养` : '';
+    return `<button type="button" class="hist-pick" data-pick="${escapeAttr(h.id)}">
+      <span class="hi-grade" style="color:${h.gradeText || '#2C5F33'};background:${h.gradeBg || '#E8F3EC'}">${h.grade || '·'}</span>
+      <span class="hi-body"><strong>${escapeHTML(h.title)}</strong>
+      <span>${stamp} · ${escapeHTML(h.categoryName || '')}${nut}</span></span>
+    </button>`;
+  }).join('');
+
+  openModal(`
+    <div class="modal-head">
+      <div class="modal-icon" data-icon="history"></div>
+      <div class="modal-title">
+        <h2>从历史记录带入</h2>
+        <p>选一条填进 ${CompareState.items[i] ? CompareState.items[i].label : ''} 卡，已有的内容会被替换</p>
+      </div>
+    </div>
+    <div class="hist-pick-list">${rows}</div>`, '从历史记录带入');
+
+  $$('.hist-pick').forEach(btn => {
+    btn.addEventListener('click', () => applyHistory(cmpHistTarget, btn.dataset.pick));
+  });
+}
+
+function applyHistory(i, id) {
+  closeModal();
+  const h = (state.history || []).find(x => x.id === id);
+  if (i < 0 || !CompareState.items[i]) return;
+  if (!h) { toast('这条记录已不在历史里，重新生成一次即可'); return; }
+  CompareState.items[i] = cmpNewItem(i, {
+    name: cmpCleanName(h.title),
+    categoryId: h.categoryId || 'other',
+    text: h.text || '',
+    nutrition: { ...(h.nutrition || {}) }
+  });
+  renderCompareCard(i);
+  toast('已带入「' + h.title + '」');
 }
 
 function addCompareCard() {
@@ -734,6 +772,7 @@ const CMP_OCR_PHASE = {
 
 let cmpOcrBusy = -1;    // 正在识别第几张，-1 表示空闲
 let cmpOcrTarget = -1;  // 文件框这次是替哪张卡选的图
+let cmpHistTarget = -1; // 历史弹窗这次是替哪张卡带入
 
 function setCardOcrState(index, text, tone) {
   const el = document.querySelector('[data-ocr-state="' + index + '"]');
@@ -872,13 +911,13 @@ function initCompare() {
   const grid = $('#cmpGrid');
   if (!grid) return;
 
-  /* ---- 共用一个文件框：手机上直接调相机，桌面上翻文件 ---- */
+  /* ---- 共用一个文件框：不加 capture，手机上由系统弹出「拍照 / 相册」
+   * 让用户自己选——加 capture 会直跳相机，相册里的旧照片就选不到了 ---- */
   const picker = document.createElement('input');
   picker.type = 'file';
   picker.accept = 'image/*';
   picker.hidden = true;
   picker.className = 'cmp-ocr-file';
-  if (cmpIsTouch()) picker.setAttribute('capture', 'environment');
   document.body.appendChild(picker);
   picker.addEventListener('change', () => {
     const file = picker.files && picker.files[0];
@@ -898,6 +937,12 @@ function initCompare() {
     if (ocr) {
       cmpOcrTarget = Number(ocr.dataset.ocr);
       picker.click();
+      return;
+    }
+
+    const histBtn = e.target.closest ? e.target.closest('[data-hist]') : null;
+    if (histBtn && !histBtn.disabled) {
+      openHistoryPicker(Number(histBtn.dataset.hist));
       return;
     }
 
@@ -995,23 +1040,7 @@ function initCompare() {
     if (e.target.tagName === 'TEXTAREA') setTimeout(() => handleInput(e.target), 0);
   });
 
-  /* ---- 历史记录带入 ---- */
-  grid.addEventListener('change', e => {
-    const sel = e.target.closest ? e.target.closest('[data-hist]') : null;
-    if (!sel) return;
-    const i = Number(sel.dataset.hist);
-    const h = (state.history || []).find(x => x.id === sel.value);
-    sel.value = '';
-    if (!h) return;
-    CompareState.items[i] = cmpNewItem(i, {
-      name: cmpCleanName(h.title),
-      categoryId: h.categoryId || 'other',
-      text: h.text || '',
-      nutrition: { ...(h.nutrition || {}) }
-    });
-    renderCompareCard(i);
-    toast('已带入「' + h.title + '」');
-  });
+  /* ---- 历史记录带入：按钮 → 应用内弹窗 ---- */
 
   const runBtn = $('#cmpRunBtn');
   if (runBtn) runBtn.addEventListener('click', runCompare);
