@@ -893,8 +893,24 @@ function initLabelOCR() {
       <span class="ocr-shot">
         <img class="ocr-thumb" src="${p.url}" alt="第 ${i + 1} 张标签照片">
         <em>${i + 1}</em>
+        <button class="ocr-shot-del" type="button" data-shot-del="${i}"
+                aria-label="移除第 ${i + 1} 张照片" title="移除这张照片；已经合并进配料表和营养表的文字不受影响">×</button>
       </span>`).join('');
   }
+
+  // 照片归照片、文字归文字：删掉的只是缩略图，它已经合并出的结果不回滚
+  thumbsBox.addEventListener('click', e => {
+    const btn = e.target.closest ? e.target.closest('[data-shot-del]') : null;
+    if (!btn) return;
+    const i = Number(btn.dataset.shotDel);
+    if (!(i >= 0 && i < photos.length)) return;
+    URL.revokeObjectURL(photos[i].url);
+    photos.splice(i, 1);
+    renderPhotos();
+    toast(photos.length
+      ? `已移除第 ${i + 1} 张，还剩 ${photos.length} 张（已合并的文字不受影响）`
+      : '已移除（已合并的文字不受影响）');
+  });
 
   function addPhoto(file) {
     if (!thumbsBox) return;

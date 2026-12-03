@@ -347,33 +347,64 @@ const LabelOCR = (() => {
     return values;
   }
 
-  // 标题没认出时的兜底：只收「长得像营养表行」的行。
-  // 一行必须同时带 NRV 百分号、无顿号、不含厂家与配料措辞，才允许按字段取数——
-  // 配料行（顿号分项）和「生产商：XX食品有限公司」长不出这个组合，
-  // 所以「亚硝酸钠」不会被当成钠、「白砂糖」不会被当成糖
-  function parseNutritionLoose(rows) {
-    return collectFields(rows.filter(line =>
-      /%/.test(line) &&
-      !/[、，]/.test(line) &&
-      !STOP.test(line) && !FIELD_START.test(line) && !DISCLAIMER.test(line)
-    ));
+  // 营养表上的高频误识字，在营养解析前定点修正。只作用于 parseNutrition
+  // 的输入，不碰配料正文：
+  //   乘白质/亘白/蛋臼/蛋自 → 蛋白质；千售 → 千焦；炭水 → 碳水；脂昉 → 脂肪
+  //   「销 4223毫克」→「钠 4223毫克」——销后面紧跟数字才替换，「销售商：」
+  //   「销售热线」后面跟的是汉字，不会被误伤
+  const NUTRI_FIX = [
+    [/[乘亘旦]白/g, '蛋白'],
+    [/蛋[臼自]/g, '蛋白'],
+    [/千售/g, '千焦'],
+    [/炭水/g, '碳水'],
+    [/脂昉/g, '脂肪'],
+    [/销(?=\s*\d)/g, '钠']
+  ];
+
+  function fixNutriRows(rows) {
+    return rows.map(line => {
+      NUTRI_FIX.forEach(([re, to]) => { line = line.replace(re, to); });
+      return line;
+    });
   }
 
-  function parseNutrition(rows) {
+  // 标题认丢时的兜底：只收「长得像营养表行」的行，两种都放行：
+  //   ① 带 NRV 百分号的行（NRV 列还在时最常见）
+  //   ② 顶格是字段名且行里有数字的行——营养表行一定顶格写字段名，
+  //     NRV 那格被读丢或读成别的字（「美」）也照样能收
+  // 有顿号、含厂家与配料措辞的一律不要：「亚硝酸钠」「白砂糖」和
+  // 「生产商：XX公司」「电话：」都进不来
+  function parseNutritionLoose(rows) {
+    const candidates = rows.filter(line => {
+      if (/[、，]/.test(line)) return false;
+      if (STOP.test(line) || FIELD_START.test(line) || DISCLAIMER.test(line)) return false;
+      if (/%/.test(line)) return NUTRI_FIELDS.some(f => f.re.test(line));
+      return /\d/.test(line) &&
+        NUTRI_FIELDS.some(f => new RegExp('^(?:' + f.re.source + ')').test(line));
+    });
+    return collectFields(candidates);
+  }
+
+  function parseNutrition(rowsIn) {
+    const rows = fixNutriRows(rowsIn);
     const titleAt = rows.findIndex(r => NUTRI_TITLE.test(r));
+    let values = {};
+
     if (titleAt !== -1) {
       const zone = [];
       for (let i = titleAt; i < Math.min(rows.length, titleAt + 18); i++) {
         if (i > titleAt && ZONE_STOP.test(rows[i])) break;
         zone.push(rows[i]);
       }
-      const values = collectFields(zone);
-      if (Object.keys(values).length) return { values, count: Object.keys(values).length };
+      values = collectFields(zone);
     }
 
-    // 标题认丢了、或标题区域一个数都没读出来时，按行特征兜底。
-    // 营养表的每行都带 NRV 百分号，这是它区别于配料行最硬的特征
-    const values = parseNutritionLoose(rows);
+    // 无论标题认没认出来都按行特征兜底补漏：这张实测标签的标题被读成
+    // 「营养素梦考值剂」（成分表三个字全没了），行里还有乘白质、销、千售
+    // 这类误字——zone 解析只能拿到一部分，缺的在这里补上，已填的不覆盖
+    const loose = parseNutritionLoose(rows);
+    Object.keys(loose).forEach(k => { if (values[k] == null) values[k] = loose[k]; });
+
     return { values, count: Object.keys(values).length };
   }
 
