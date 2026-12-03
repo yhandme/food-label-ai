@@ -2345,6 +2345,23 @@ body.is-touch .is-desktop-only { display: none; }
 .cd-col h4 em { font-style: normal; color: var(--muted); }
 .cd-chips { display: flex; flex-wrap: wrap; gap: 5px; }
 .cmp-chip { font-size: 11px; padding: 2px 8px; border-radius: 5px; border: 1px solid transparent; }
+/* 对比结果里的添加剂是按钮：去掉浏览器默认按钮样式，外观与原来的小标签一致；
+   悬停时描边加深 + 下划虚线，提示可以点开看详情 */
+button.cmp-chip {
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+}
+button.cmp-chip:hover {
+  filter: brightness(0.97);
+  text-decoration: underline dotted;
+}
+button.cmp-chip:focus-visible {
+  outline: 2px solid var(--green-deep, #3A7D44);
+  outline-offset: 1px;
+}
 .cmp-chip em {
   font-style: normal; font-size: 9.5px; opacity: 0.65;
   margin-left: 5px; letter-spacing: 0.04em;

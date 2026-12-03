@@ -603,7 +603,11 @@ function renderCompareResult(cmp, opts) {
     </div>`;
 
   /* ---- 添加剂差异 ---- */
-  const chip = a => `<span class="cmp-chip tone-${a.safety}">${escapeHTML(a.name)}</span>`;
+  // 每颗添加剂做成可点的按钮：点开就是科普库里那份详情（编码、限量、注意事项），
+  // 和「添加剂科普库」用的是同一个弹窗。没有 id 的兜底成纯文本
+  const chip = a => a.id
+    ? `<button type="button" class="cmp-chip tone-${a.safety}" data-add-id="${escapeAttr(a.id)}" title="查看 ${escapeAttr(a.name)} 详情">${escapeHTML(a.name)}</button>`
+    : `<span class="cmp-chip tone-${a.safety}">${escapeHTML(a.name)}</span>`;
   const chipMaybe = list => list.length ? list.map(chip).join('') : '<span class="cmp-none">无</span>';
 
   const diffCols = [
@@ -617,7 +621,7 @@ function renderCompareResult(cmp, opts) {
     </div>`),
     ...(partial.length ? [`<div class="cd-col">
       <h4>部分有 <em>${partial.length}</em></h4>
-      <div class="cd-chips">${partial.map(p => `<span class="cmp-chip tone-${p.add.safety}">${escapeHTML(p.add.name)}<em>${p.who.join(' ')}</em></span>`).join('')}</div>
+      <div class="cd-chips">${partial.map(p => `<button type="button" class="cmp-chip tone-${p.add.safety}" data-add-id="${escapeAttr(p.add.id)}" title="查看 ${escapeAttr(p.add.name)} 详情">${escapeHTML(p.add.name)}<em>${p.who.join(' ')}</em></button>`).join('')}</div>
     </div>`] : [])
   ];
 
@@ -667,7 +671,7 @@ function renderCompareResult(cmp, opts) {
     ${headHTML}
     ${metricsHTML}
     <div class="cmp-block">
-      <div class="cb-head"><h3>添加剂差异</h3><span>红为严格限量，黄为需留意，绿为较安全；「部分有」后面标的是含它的款</span></div>
+      <div class="cb-head"><h3>添加剂差异</h3><span>红为严格限量，黄为需留意，绿为较安全；点任意添加剂可看它的详情</span></div>
       ${diffHTML}
     </div>
     <div class="cmp-block">
@@ -973,6 +977,17 @@ function initCompare() {
       }
     }
   });
+
+  /* ---- 对比结果里的添加剂可点开详情：与科普库共用同一个弹窗 ---- */
+  const resultBox = $('#cmpResult');
+  if (resultBox) {
+    resultBox.addEventListener('click', e => {
+      const chipEl = e.target.closest ? e.target.closest('[data-add-id]') : null;
+      if (!chipEl) return;
+      if (typeof openAdditiveModal !== 'function') { toast('详情弹窗没加载出来，刷新一次页面试试'); return; }
+      openAdditiveModal(chipEl.dataset.addId);
+    });
+  }
 
   /* ---- 拖图进来：拖到哪一款就识别哪一款 ---- */
   let dragIdx = -1;
