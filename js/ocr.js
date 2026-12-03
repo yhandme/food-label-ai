@@ -139,8 +139,13 @@ const LabelOCR = (() => {
   // 兜底：「料」这个字很小，常被认丢，只剩「配：」；「原料：」也是常见写法。
   // 只认「配」或「原料」紧跟冒号，不至于把「配方」「搭配」当成开头
   const START_LOOSE = /(?:原\s*料|配)\s*[：:]/;
-  // 「致敏物质提示」偶尔会被认成「致数物质提示」，留一个字的余量，别让错字把截断整条废掉
-  const STOP = /(营养成分表|营养成份表|致敏|致.物质|过敏原|净含量|保质期|贮存|储存|保存|生产日期|执行标准|产品标准|食用方法|产地|规格|温馨提示|服务热线|电话|地址|客服)/;
+  // 「致敏物质提示」偶尔会被认成「致数物质提示」，留一个字的余量，别让错字把截断整条废掉。
+  // 配料段后面常跟着一整块厂家与服务信息（生产商、委托、电话、网址、条码……），
+  // 这些词一个都不放行，否则「生产商：XX食品有限公司」会整段混进配料正文
+  const STOP = /(营养成分表|营养成份表|致敏|致.物质|过敏原|净含量|保质期|贮存|储存|保存|生产日期|生产商|制造商|生产厂家|委托|经销|分装|生产许可|执行标准|产品标准|食用方法|产地|规格|温馨提示|服务热线|热线|电话|地址|客服|公司|网址|官网|二维码|扫码|关注|加盟|招商|www|http|SC\s*\d{3,}|\d{3,4}[-－]\d{6,})/;
+  // 截断点若落在某一行，且那一行本身就是标签字段（以「生产商：」这类开头），整行丢掉更干净；
+  // 反过来若只是词嵌在句中（「…卡拉胶 委托XX公司」），只截到词为止，保住前面的配料
+  const FIELD_START = /^(生产商|制造商|生产厂家|委托|被委托|受委托|经销|总经销|分装|生产许可|执行标准|产品标准|生产日期|净含量|保质期|贮存|储存|保存|食用方法|产地|规格|温馨提示|服务热线|热线|电话|地址|客服|网址|官网|扫码)/;
 
   function extractBlock(lines) {
     const joined = lines.join('\n');
@@ -152,7 +157,15 @@ const LabelOCR = (() => {
 
     let body = joined.slice(m.index).replace(re, '');
     const stopAt = body.search(STOP);
-    if (stopAt !== -1) body = body.slice(0, stopAt);
+    if (stopAt !== -1) {
+      const lineStart = body.lastIndexOf('\n', stopAt) + 1;
+      const lineEnd = body.indexOf('\n', stopAt);
+      const line = body.slice(lineStart, lineEnd === -1 ? undefined : lineEnd);
+      // 该行截断点之前没有「、」，说明它不是配料行（配料行一定以顿号分项），整行丢掉
+      const before = line.slice(0, stopAt - lineStart);
+      const dropLine = FIELD_START.test(line.trim()) || !before.includes('、');
+      body = dropLine ? body.slice(0, lineStart) : body.slice(0, stopAt);
+    }
 
     const rows = body.split(/\n+/).map(s => s.trim()).filter(Boolean);
     if (!rows.length) return '';
@@ -271,8 +284,9 @@ const LabelOCR = (() => {
   function parseText(raw) {
     const clean = tidyLines(raw);
     const block = extractBlock(clean);
-    // 没认出「配料」两个字时退回整段文字，由用户自己删减，比悄悄丢掉内容好
-    const items = block || clean.join('\n');
+    // 没认出「配料」两个字时退回整段文字，由用户自己删减，比悄悄丢掉内容好；
+    // 但厂家与服务信息这类行先剔掉，别让用户一打开就是满屏的电话和地址
+    const items = block || clean.filter(l => !STOP.test(l)).join('\n');
     return {
       clean,
       block,
