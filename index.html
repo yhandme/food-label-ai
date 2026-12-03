@@ -657,5 +657,13 @@
 <script src="js/upgrade.js?v=20261202i"></script>
 <script src="js/app.js?v=20261202i"></script>
 <script src="js/compare.js?v=20261202i"></script>
+<script>
+/* Service Worker：模型大文件持久缓存，第二次打开不再下载 24 MB 引擎 */
+if ('serviceWorker' in navigator) {
+  addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  });
+}
+</script>
 </body>
 </html>
