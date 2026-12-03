@@ -3193,6 +3193,12 @@ document.addEventListener('DOMContentLoaded', () => {
   const featureCat = $('#featureCatCount');
   if (featureCat) featureCat.textContent = CATEGORIES.length - 1;
 
+  // 历史必须先于 initNavigation 装载：手机上带着 #compare 打开页面时，
+  // 初始导航会立刻触发 page:change → 对比页刷历史下拉，这一刻如果
+  // state.history 还没读，下拉会被渲染成空的禁用态，之后再也没有
+  // 机会补刷（桌面从首页点进去才碰不到这个坑，所以一直没暴露）
+  state.history = readList(Store.HISTORY);
+
   initNavigation();
   initFoodCategories();
   initPersona();
@@ -3217,8 +3223,10 @@ document.addEventListener('DOMContentLoaded', () => {
   const tipNoteCount = $('#tipNoteCount');
   if (tipNoteCount) tipNoteCount.textContent = `${DAILY_TIPS.length} notes`;
 
-  state.history = readList(Store.HISTORY);
+  // 兜底：初始化全部完成后重画历史列表，并按当前所在页再刷一次
+  // （历史页列表、对比页下拉在这里拿到最终数据，防止前面哪个环节刷早了）
   renderHistory();
+  document.dispatchEvent(new CustomEvent('page:change', { detail: { pageId: state.page } }));
 
   const analyzeBtn = $('#analyzeBtn');
   if (analyzeBtn) analyzeBtn.addEventListener('click', analyzeLabel);

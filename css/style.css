@@ -2155,6 +2155,15 @@ body.is-touch .is-desktop-only { display: none; }
 }
 .cmp-hist:disabled { color: var(--faint); background: #FAFAF7; }
 
+/* 触屏设备：iOS Safari 对字号 <16px 的输入控件聚焦时会强制放大页面，
+ * 选完还缩不回去，看起来像页面坏了；顺便把点击区加大 */
+@media (pointer: coarse) {
+  .cmp-hist { font-size: 16px; padding: 9px 11px; }
+  .cmp-name { font-size: 16px; }
+  .cmp-nut-cell input { font-size: 16px; }
+  .cmp-grid textarea { font-size: 16px; }
+}
+
 .cmp-actions { display: flex; align-items: center; gap: 10px; margin-top: 18px; flex-wrap: wrap; }
 .cmp-hint { font-size: 11.5px; color: var(--faint); }
 
