@@ -814,6 +814,8 @@ function initReaderInputs() {
   if (clearBtn) {
     clearBtn.addEventListener('click', () => {
       input.value = '';
+      const pn = $('#productName');
+      if (pn) pn.value = '';
       NUTRIENTS.forEach(n => {
         const el = document.getElementById('nut-' + n.id);
         if (el) el.value = '';
@@ -956,6 +958,16 @@ function initLabelOCR() {
     return filled;
   }
 
+  // 照片里带「名称：XX」时顺手填进产品名框；用户手改过就不覆盖
+  function fillProductName(name) {
+    const el = $('#productName');
+    if (!el || !name) return;
+    if (!el.value.trim()) {
+      el.value = name;
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+  }
+
   async function run(file) {
     if (!file || busy) return;
     if (location.protocol === 'file:') {
@@ -1006,6 +1018,7 @@ function initLabelOCR() {
       }
 
       const filled = fillNutrition(result.nutrition);
+      fillProductName(result.name);
 
       if (!located && !hasNutri) {
         setState('这张图里没找到配料表', 'warn');
@@ -1013,18 +1026,27 @@ function initLabelOCR() {
         return;
       }
 
+      let merged = false;
       if (located) {
-        // 识别会整段覆盖输入框。手打过一长串配料的人，点错一次就全没了，
-        // 所以先记下原文，在面板里留一个「恢复」的退路。
+        // 配料和营养表常印在包装两面，一张照片拍不全：第二张接着第一张合并，
+        // 已拍过的项不重复加（重拍同一面也不会翻倍）。手打过一长串配料的人，
+        // 点错一次就全没了，合并/覆盖前先记下原文，在面板里留一个「恢复」的退路
         const prev = input.value.trim();
-        if (prev && prev !== result.text) setUndo(prev);
-        input.value = result.text;
+        const next = prev && typeof LabelOCR.mergeIngredients === 'function'
+          ? LabelOCR.mergeIngredients(prev, result.text)
+          : result.text;
+        merged = !!prev && next !== prev;
+        if (prev && next !== prev) setUndo(prev);
+        input.value = next;
         input.dispatchEvent(new Event('input'));
       }
 
       if (!located) {
-        setState('只认出了营养成分表', 'warn');
-        tipEl.textContent = `已填 ${filled} 项营养，配料表没定位到，可以手动补或者换一张`;
+        setState('营养表已补进表单', '');
+        tipEl.textContent = `已填 ${filled} 项营养。配料那面还没拍的话，再点一次「${isTouch ? '拍照识别' : '导入照片'}」，配料会接着填`;
+      } else if (merged) {
+        setState('配料已接着上一张合并', '');
+        tipEl.textContent = `新认出的项加在后面，重复的没加${filled ? `，另填了 ${filled} 项营养` : ''}。核对一遍再生成`;
       } else if (result.confidence < 82) {
         setState('识别完成，建议核对一遍', 'warn');
         tipEl.textContent = filled
@@ -1033,7 +1055,7 @@ function initLabelOCR() {
       } else {
         setState('识别完成', '');
         tipEl.textContent = filled
-          ? `配料和 ${filled} 项营养已填入，核对一遍再生成`
+          ? `配料和 ${filled} 项营养已填入${result.name ? '，产品名也带上了' : ''}，核对一遍再生成`
           : TIP_LOCAL;
       }
     } catch (err) {
@@ -1377,7 +1399,8 @@ function buildResult() {
   const category = FOOD_CATEGORIES.find(c => c.id === state.foodCategory) || FOOD_CATEGORIES[FOOD_CATEGORIES.length - 1];
 
   const sample = SAMPLE_LABELS.find(s => s.id === state.activeSample);
-  const title = sample ? sample.name : `${category.name} · 我的解读`;
+  const productName = ($('#productName') && $('#productName').value.trim()) || '';
+  const title = sample ? sample.name : (productName || `${category.name} · 我的解读`);
 
   return {
     text, ingredients, additives, risk, grade, nutrition, nut, allergens, userHits,

@@ -222,6 +222,41 @@ const LabelOCR = (() => {
     return text.split(/[、，,；;]/).map(s => s.trim()).filter(s => s.length >= 1).length;
   }
 
+  /* ---------- 产品名 ---------- */
+
+  // 「名称：XX牛肉酱」这类行常和配料表印在同一面，顺手认出来填进产品名框。
+  // 值里若带「净含量 / 规格 / 保质期」（有的标签印成一行），截到为止
+  const NAME_START = /^(?:商品名称|产品名称|品名|名称)\s*[：:]\s*(.+)$/;
+  const NAME_STOP = /净含量|净重|规格|保质期|配料|生产日期/;
+
+  function extractName(lines) {
+    for (const line of lines) {
+      const m = line.trim().match(NAME_START);
+      if (!m || !m[1]) continue;
+      const stopAt = m[1].search(NAME_STOP);
+      const name = (stopAt === -1 ? m[1] : m[1].slice(0, stopAt)).trim();
+      if (name) return name;
+    }
+    return '';
+  }
+
+  /* ---------- 多张合并 ---------- */
+
+  // 配料和营养表常印在包装两面，一张照片拍不全。第二张识别出的配料
+  // 接着已有的合并：按顿号拆项，已存在的项不重复加（重拍同一面不会翻倍），
+  // 新出现的项追加在后面。名字与净含量这类前缀在比较时剔掉，不参与判重
+  function mergeIngredients(prev, next) {
+    const norm = s => s.replace(/\s+/g, '').replace(/^配\s*料(?:表|清单)?[：:]/, '');
+    const a = (prev || '').split(/[、，,;；\n]+/).map(s => s.trim()).filter(Boolean);
+    const b = (next || '').split(/[、，,;；\n]+/).map(s => s.trim()).filter(Boolean);
+    if (!a.length) return next || '';
+    if (!b.length) return a.join('、');
+    const seen = new Set(a.map(norm));
+    const added = b.filter(s => !seen.has(norm(s)));
+    if (!added.length) return a.join('、');
+    return a.concat(added).join('、');
+  }
+
   /* ---------- 营养成分表 ---------- */
 
   // 只认这七项的常见写法。范围是兜底：把「1100mg」读成「11000」这类离谱值挡掉，
@@ -331,6 +366,7 @@ const LabelOCR = (() => {
       clean,
       block,
       items,
+      name: extractName(clean),
       count: countItems(items),
       nutrition: parseNutrition(clean)
     };
@@ -348,7 +384,7 @@ const LabelOCR = (() => {
 
     const rows = lines.map(l => l.text);
     const raw = rows.join('\n');
-    const { clean, block, items, count, nutrition } = parseText(raw);
+    const { clean, block, items, count, nutrition, name } = parseText(raw);
 
     // 置信度按每行认出的字数加权，长行的分量自然更重
     let weight = 0;
@@ -362,6 +398,7 @@ const LabelOCR = (() => {
     return {
       text: items,
       block,
+      name,
       raw,
       nutrition: nutrition.values,
       nutritionCount: nutrition.count,
@@ -380,5 +417,5 @@ const LabelOCR = (() => {
     enginePromise = null;
   }
 
-  return { recognize, dispose, parseText };
+  return { recognize, dispose, parseText, mergeIngredients };
 })();
