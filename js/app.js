@@ -749,6 +749,8 @@ function resetOcrPanel() {
     const el = $(sel);
     if (el) el.classList.add('hidden');
   });
+  // 照片条里存的是上一款产品的照片，一并清掉（initLabelOCR 里监听）
+  window.dispatchEvent(new CustomEvent('ocr:reset'));
 }
 
 function initReaderInputs() {
@@ -864,12 +866,11 @@ function initLabelOCR() {
       hintEl.textContent = '识别需要本地服务：双击「启动网站.bat」后从 http://localhost:8765 打开';
     } else {
       hintEl.textContent = isTouch
-        ? '拍照、导入照片或手打，识别结果可以改'
-        : '导入照片、拖进来或粘贴截图，识别结果可以改';
+        ? '拍照、导入照片或手打；配料和营养表可分两张拍，识别会自动合并'
+        : '导入照片（可一次选多张）、拖进来或粘贴截图，配料和营养表分两张拍也会自动合并';
     }
   }
 
-  const thumb = $('#ocrThumb');
   const stateEl = $('#ocrState');
   const metaEl = $('#ocrMeta');
   const tipEl = $('#ocrTip');
@@ -879,6 +880,38 @@ function initLabelOCR() {
   const rawToggle = $('#ocrRawToggle');
   const undoBtn = $('#ocrUndo');
   const closeBtn = $('#ocrClose');
+  const thumbsBox = $('#ocrThumbs');
+
+  // 配料和营养表常印在包装两面，一张照片拍不全。这里记下本次解读导入的
+  // 全部照片，识别面板里排成一条缩略图带，用户能看到「现在是第几张在合并」
+  let photos = [];
+
+  function renderPhotos() {
+    if (!thumbsBox) return;
+    thumbsBox.hidden = photos.length === 0;
+    thumbsBox.innerHTML = photos.map((p, i) => `
+      <span class="ocr-shot">
+        <img class="ocr-thumb" src="${p.url}" alt="第 ${i + 1} 张标签照片">
+        <em>${i + 1}</em>
+      </span>`).join('');
+  }
+
+  function addPhoto(file) {
+    if (!thumbsBox) return;
+    if (photos.length >= 6) {
+      const old = photos.shift();
+      URL.revokeObjectURL(old.url);
+    }
+    photos.push({ url: URL.createObjectURL(file) });
+    renderPhotos();
+  }
+
+  // 换产品（清空 / 换样例）时照片不属于新输入，一并清掉
+  window.addEventListener('ocr:reset', () => {
+    photos.forEach(p => URL.revokeObjectURL(p.url));
+    photos = [];
+    renderPhotos();
+  });
 
   // 各阶段在进度条上占的区间，比一路跳动的百分比好懂
   const PHASE = {
@@ -889,7 +922,6 @@ function initLabelOCR() {
 
   let busy = false;
   let lastRaw = '';
-  let thumbURL = '';
   let undoText = '';   // 识别前输入框里的内容，认错了还能退回去
 
   function setUndo(text) {
@@ -923,13 +955,19 @@ function initLabelOCR() {
     setUndo('');
     track.classList.remove('is-done');
     setProgress(0);
-    setState(`正在读取${WORD}`);
+    setState(`正在读取第 ${photos.length + 1} 张${WORD}`);
     metaEl.textContent = '';
     tipEl.textContent = TIP_LOCAL;
 
-    if (thumbURL) URL.revokeObjectURL(thumbURL);
-    thumbURL = URL.createObjectURL(file);
-    thumb.src = thumbURL;
+    addPhoto(file);
+  }
+
+  // 一次选入多张（或连续多拍）时逐张排队识别，前一张合并完才轮到下一张，
+  // 不然两个 run 并发会把输入框的合并顺序打乱
+  let chain = Promise.resolve();
+  function enqueue(file) {
+    chain = chain.then(() => run(file)).catch(() => {});
+    return chain;
   }
 
   // 双击 index.html 打开时是 file:// 协议，浏览器不允许 fetch 本地模型文件，
@@ -1011,8 +1049,8 @@ function initLabelOCR() {
         // 读不清就不往输入框里塞东西，避免把一堆乱码当成结果
         setState(isTouch ? '这张没读清，建议重拍' : '这张没读清，换一张试试', 'bad');
         tipEl.textContent = isTouch
-          ? '把手机放平、避开反光，只拍配料表那一段，或者直接手打'
-          : '选一张清晰、只拍到配料表的图片，或者直接把文字粘贴进来';
+          ? '把手机放平、避开反光，只拍配料表那一段；配料和营养表也可以分两张拍，识别会自动合并'
+          : '选一张清晰、只拍到配料表的图片；也可以一次选两张分开拍的照片，识别会自动合并';
         if (lastRaw) showRaw(true);
         return;
       }
@@ -1021,8 +1059,16 @@ function initLabelOCR() {
       fillProductName(result.name);
 
       if (!located && !hasNutri) {
-        setState('这张图里没找到配料表', 'warn');
-        tipEl.textContent = '换个角度，把「配料」那一段和营养成分表一起拍进来';
+        // 原文里出现过「营养成分表」标题，说明拍对了地方、只是数字没读出来，
+        // 和「根本没拍到任何一段」要说成两回事，不然用户会照着错误方向重拍
+        const nutTitleSeen = /营养成分表|营养成份表|营养成分/.test(lastRaw);
+        if (nutTitleSeen) {
+          setState('营养表认到了，数值没读清', 'warn');
+          tipEl.textContent = '拍近一点、避开反光，让数字大而清晰再拍一张；这张不会改动已填的内容';
+        } else {
+          setState('这张没认出配料或营养表', 'warn');
+          tipEl.textContent = '配料和营养表可以分两张拍：先拍配料那面，再拍营养成分表，识别会自动合并';
+        }
         return;
       }
 
@@ -1042,10 +1088,10 @@ function initLabelOCR() {
       }
 
       if (!located) {
-        setState('营养表已补进表单', '');
-        tipEl.textContent = `已填 ${filled} 项营养。配料那面还没拍的话，再点一次「${isTouch ? '拍照识别' : '导入照片'}」，配料会接着填`;
+        setState(`第 ${photos.length} 张的营养已补进表单`, '');
+        tipEl.textContent = `已填 ${filled} 项营养。配料那面再拍一张，点「${isTouch ? '拍照识别' : '导入照片'}」即可，两张会自动合并`;
       } else if (merged) {
-        setState('配料已接着上一张合并', '');
+        setState(`配料已接着前面 ${photos.length - 1} 张合并`, '');
         tipEl.textContent = `新认出的项加在后面，重复的没加${filled ? `，另填了 ${filled} 项营养` : ''}。核对一遍再生成`;
       } else if (result.confidence < 82) {
         setState('识别完成，建议核对一遍', 'warn');
@@ -1069,24 +1115,30 @@ function initLabelOCR() {
     }
   }
 
-  // 电脑上「导入照片」翻文件，手机上「拍照识别」直接调相机，两个入口走同一个 run
+  // 电脑上「导入照片」翻文件，手机上「拍照识别」直接调相机，两个入口走同一个 run。
+  // 导入框允许多选：配料和营养表分两张拍的话，一次选中两张，识别逐张合并
   importBtn.addEventListener('click', () => fileInput.click());
   if (cameraBtn && cameraInput) {
     cameraBtn.addEventListener('click', () => cameraInput.click());
     cameraInput.addEventListener('change', () => {
       const file = cameraInput.files && cameraInput.files[0];
-      if (file) run(file);
+      if (file) enqueue(file);
       cameraInput.value = '';
     });
   }
 
+  const imageFilesOf = list => Array.from(list || [])
+    .filter(f => !f.type || /^image\//.test(f.type));
+
   fileInput.addEventListener('change', () => {
-    const file = fileInput.files && fileInput.files[0];
-    if (file) run(file);
+    const files = imageFilesOf(fileInput.files);
     fileInput.value = '';
+    if (!files.length) return;
+    if (files.length > 1) toast(`已选 ${files.length} 张，识别会逐张合并到一起`);
+    files.forEach(enqueue);
   });
 
-  // 拖图进来同样能识别
+  // 拖图进来同样能识别；一次拖进多张也照单全收
   ['dragenter', 'dragover'].forEach(ev => {
     block.addEventListener(ev, e => {
       if (!e.dataTransfer || Array.from(e.dataTransfer.types || []).indexOf('Files') === -1) return;
@@ -1104,8 +1156,9 @@ function initLabelOCR() {
     if (!e.dataTransfer) return;
     e.preventDefault();
     block.classList.remove('is-drop');
-    const file = e.dataTransfer.files && e.dataTransfer.files[0];
-    if (file) run(file);
+    const files = imageFilesOf(e.dataTransfer.files);
+    if (files.length > 1) toast(`已拖入 ${files.length} 张，识别会逐张合并到一起`);
+    files.forEach(enqueue);
   });
 
   function imageFromClipboard(data) {
@@ -1126,12 +1179,12 @@ function initLabelOCR() {
     const file = imageFromClipboard(e.clipboardData);
     if (!file) return;  // 粘的是文字就交回浏览器默认行为
     e.preventDefault();
-    run(file);
+    enqueue(file);
   });
 
   // 「粘贴」按钮在剪贴板里读到图片时，把图递到这里
   window.addEventListener('label:image', e => {
-    if (e.detail) run(e.detail);
+    if (e.detail) enqueue(e.detail);
   });
 
   // 图片拖到识别区以外的地方时，浏览器会把它当成「打开这个文件」直接跳走，

@@ -819,7 +819,7 @@ async function recognizeIntoCard(index, file) {
       return;
     }
     if (!located && !r.nutritionCount) {
-      setCardOcrState(index, '这张图里没找到配料表，把「配料」那一段一起拍进来', 'warn');
+      setCardOcrState(index, '这张没认出配料或营养表；配料和营养表可以分两张拍，识别会自动合并', 'warn');
       return;
     }
 
@@ -830,24 +830,31 @@ async function recognizeIntoCard(index, file) {
       if (nut[id] == null) { nut[id] = r.nutrition[id]; nutFilled++; }
     });
 
-    // 配料同理：这一栏已经有字就不动，避免把别人手打的覆盖掉
-    let keptOld = false;
+    // 配料：这一栏已有内容的按顿号拆项合并——配料和营养表分两张拍时，
+    // 第二张认出的新项接在后面，重复的不会翻倍；完全为空才整段写入
+    let appended = false;
     if (located) {
-      if (String(item.text || '').trim()) keptOld = true;
-      else item.text = r.text;
+      const prev = String(item.text || '').trim();
+      if (prev && typeof LabelOCR.mergeIngredients === 'function') {
+        const next = LabelOCR.mergeIngredients(prev, r.text);
+        if (next !== prev) { item.text = next; appended = true; }
+      } else {
+        item.text = r.text;
+        appended = true;
+      }
     }
 
     renderCompareCard(index);
     if (card) card.classList.remove('is-ocr-busy');
 
     const parts = [];
-    if (located && !keptOld) parts.push(`配料 ${r.count} 项`);
+    if (located && appended) parts.push(`配料 ${r.count} 项`);
     if (nutFilled) parts.push(`营养 ${nutFilled} 项`);
     let line = `识别完成 · 置信度 ${r.confidence}%`;
     if (parts.length) line += ' · ' + parts.join(' · ');
-    if (keptOld) line += '（这一栏原有配料未覆盖）';
-    if (!located) line = `只认出营养成分表，已填 ${nutFilled} 项营养，配料表可以手打`;
-    setCardOcrState(index, line, located && !keptOld ? 'ok' : 'warn');
+    if (located && !appended) line = '这张没有认出新的配料项，原有内容保留';
+    if (!located) line = `只认出营养成分表，已填 ${nutFilled} 项营养；配料那面再拍一张会接着合并`;
+    setCardOcrState(index, line, located && appended ? 'ok' : 'warn');
 
     // 内容变了，上一次的结论作废
     cmpDropResult();
@@ -912,17 +919,28 @@ function initCompare() {
   if (!grid) return;
 
   /* ---- 共用一个文件框：不加 capture，手机上由系统弹出「拍照 / 相册」
-   * 让用户自己选——加 capture 会直跳相机，相册里的旧照片就选不到了 ---- */
+   * 让用户自己选——加 capture 会直跳相机，相册里的旧照片就选不到了。
+   * 允许多选：配料和营养表分两张拍时，一次选中两张，逐张合并到同一款 ---- */
   const picker = document.createElement('input');
   picker.type = 'file';
   picker.accept = 'image/*';
+  picker.multiple = true;
   picker.hidden = true;
   picker.className = 'cmp-ocr-file';
   document.body.appendChild(picker);
+
+  // 逐张排队识别：前一张合并完才轮到下一张，避免并发打乱合并顺序
+  let cmpChain = Promise.resolve();
   picker.addEventListener('change', () => {
-    const file = picker.files && picker.files[0];
+    const files = Array.from(picker.files || [])
+      .filter(f => !f.type || /^image\//.test(f.type));
     picker.value = '';
-    if (file && cmpOcrTarget >= 0) recognizeIntoCard(cmpOcrTarget, file);
+    const target = cmpOcrTarget;
+    if (!files.length || target < 0) return;
+    if (files.length > 1) toast(`已选 ${files.length} 张，识别会逐张合并到这一款`);
+    files.forEach(f => {
+      cmpChain = cmpChain.then(() => recognizeIntoCard(target, f)).catch(() => {});
+    });
   });
 
   /* ---- 点击：识别 / 加一款 / 删一款 / 换类别 ---- */
