@@ -147,6 +147,33 @@ const LabelOCR = (() => {
   // 反过来若只是词嵌在句中（「…卡拉胶 委托XX公司」），只截到词为止，保住前面的配料
   const FIELD_START = /^(生产商|制造商|生产厂家|委托|被委托|受委托|经销|总经销|分装|生产许可|执行标准|产品标准|生产日期|净含量|保质期|贮存|储存|保存|食用方法|产地|规格|温馨提示|服务热线|热线|电话|地址|客服|网址|官网|扫码)/;
 
+  // 识别原文偶尔会把行序排乱：标签贴在瓶身上有弧度，同一行两端的检测框
+  // 高低差很大，「配料」整行会被排到「地址」后面，而它真正的续行
+  // （「赤藓糖醇、香辛料…」）反而排在前面——锚点截取只拿到半截配料。
+  // 这类续行的特征很明确：没有冒号、用顿号分项、不带厂家与致敏原的措辞，
+  // 把它们捡回来拼到配料正文后面；丢了它们，整包添加剂就少判一半
+  const CONT_STOP = /及其制品|麸质|致敏|过敏|含有|本产品|本品|营养成分|提示|仅供参考|实物|见瓶|见盖|见包装|图示/;
+  const CONT_MAX = 3;
+
+  // 「图片仅供参考」这类免责语有时印在配料和厂家信息之间，不属于配料
+  const DISCLAIMER = /仅供参考|请以|实物|图片|图示|见瓶|见盖|见包装|包装为准|图案/;
+  // 续行候选只从锚点之前的行里找：锚点与截断点之间的行已经在正文里，
+  // 再捡一遍会重复；锚点之后是营养成分表等后文，捡回来只会添乱
+  function pickContinuations(lines, anchorLineIdx) {
+    const picked = [];
+    lines.forEach((line, i) => {
+      if (picked.length >= CONT_MAX) return;
+      if (i >= anchorLineIdx) return;
+      const t = line.trim();
+      if (t.length < 2 || t.length > 40) return;
+      if (!/[、，]/.test(t)) return;      // 配料续行一定用顿号分项
+      if (/[:：]/.test(t)) return;        // 有冒号的是字段行，不是续行
+      if (STOP.test(t) || FIELD_START.test(t) || CONT_STOP.test(t) || DISCLAIMER.test(t)) return;
+      picked.push(t);
+    });
+    return picked;
+  }
+
   function extractBlock(lines) {
     const joined = lines.join('\n');
 
@@ -154,6 +181,9 @@ const LabelOCR = (() => {
     let re = START;
     if (!m) { m = START_LOOSE.exec(joined); re = START_LOOSE; }
     if (!m) return '';
+
+    // 记下锚点所在行号，续行只在锚点之前的行里找
+    const anchorLineIdx = joined.slice(0, m.index).split('\n').length - 1;
 
     let body = joined.slice(m.index).replace(re, '');
     const stopAt = body.search(STOP);
@@ -167,14 +197,24 @@ const LabelOCR = (() => {
       body = dropLine ? body.slice(0, lineStart) : body.slice(0, stopAt);
     }
 
-    const rows = body.split(/\n+/).map(s => s.trim()).filter(Boolean);
+    const rows = body.split(/\n+/).map(s => s.trim()).filter(Boolean).filter(s => !DISCLAIMER.test(s));
     if (!rows.length) return '';
 
     // 中文标签是两端对齐排版，换行经常断在词中间（「乙酰化二淀 / 粉磷酸酯」），
     // 所以断行处不加分隔符，直接接回去；真要分隔的地方，标签本身已经印了顿号。
     // 早先的写法会给所有没以顿号收尾的断行补一个「、」，把「乙酰化二淀粉磷酸酯」
     // 拆成了两项不存在的配料，字典型添加剂也就认不出来了
-    return rows.join('');
+    let out = rows.join('');
+
+    // 排乱后被甩到锚点前面的配料续行，按特征捡回来
+    for (const c of pickContinuations(lines, anchorLineIdx)) {
+      // 前段收在括号/百分号/数字这类明确边界上，续行是新一顶项，补一个顿号；
+      // 前段收在汉字上，多半是断行断在词中间，直接接回不拆词
+      const prev = out.slice(-1);
+      const sep = /[）)%％\d]/.test(prev) && !/^[、，]/.test(c) ? '、' : '';
+      out += sep + c;
+    }
+    return out;
   }
 
   function countItems(text) {
