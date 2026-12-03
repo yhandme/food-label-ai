@@ -913,20 +913,33 @@ function initLabelOCR() {
   });
 
   function addPhoto(file) {
-    if (!thumbsBox) return;
+    if (!thumbsBox) return null;
     if (photos.length >= 6) {
       const old = photos.shift();
       URL.revokeObjectURL(old.url);
     }
-    photos.push({ url: URL.createObjectURL(file) });
+    const p = { url: URL.createObjectURL(file) };
+    photos.push(p);
+    renderPhotos();
+    return p;
+  }
+
+  function removePhoto(p) {
+    const i = photos.indexOf(p);
+    if (i === -1) return;
+    URL.revokeObjectURL(p.url);
+    photos.splice(i, 1);
     renderPhotos();
   }
 
-  // 换产品（清空 / 换样例）时照片不属于新输入，一并清掉
+  // 换产品（清空 / 换样例）时照片不属于新输入，一并清掉；
+  // 顺带升一代际号，让排队里没跑的识别作废（见 run 里的 gen 判断）
+  let gen = 0;
   window.addEventListener('ocr:reset', () => {
     photos.forEach(p => URL.revokeObjectURL(p.url));
     photos = [];
     renderPhotos();
+    gen++;
   });
 
   // 各阶段在进度条上占的区间，比一路跳动的百分比好懂
@@ -975,14 +988,20 @@ function initLabelOCR() {
     metaEl.textContent = '';
     tipEl.textContent = TIP_LOCAL;
 
-    addPhoto(file);
+    return addPhoto(file);
   }
 
   // 一次选入多张（或连续多拍）时逐张排队识别，前一张合并完才轮到下一张，
-  // 不然两个 run 并发会把输入框的合并顺序打乱
+  // 不然两个 run 并发会把输入框的合并顺序打乱。
+  // 每次入队记下当时的代际号：排队期间用户点了清空/换样例（gen 已变），
+  // 轮到它时直接跳过，别把旧照片的结果写进新输入
   let chain = Promise.resolve();
   function enqueue(file) {
-    chain = chain.then(() => run(file)).catch(() => {});
+    const myGen = gen;
+    chain = chain.then(() => {
+      if (gen !== myGen) return;
+      return run(file);
+    }).catch(() => {});
     return chain;
   }
 
@@ -1038,7 +1057,8 @@ function initLabelOCR() {
     }
 
     busy = true;
-    resetPanel(file);
+    const myGen = gen;
+    const myPhoto = resetPanel(file);
 
     try {
       const result = await LabelOCR.recognize(file, m => {
@@ -1048,6 +1068,13 @@ function initLabelOCR() {
         const p = typeof m.progress === 'number' ? m.progress : 0;
         setProgress(phase[0] + (phase[1] - phase[0]) * p);
       });
+
+      // 识别跑着的时候用户点了清空或换样例：这张的结果属于已经不在的输入，
+      // 丢弃并把它从照片条里摘掉，别污染新产品
+      if (gen !== myGen) {
+        removePhoto(myPhoto);
+        return;
+      }
 
       lastRaw = result.raw || '';
       track.classList.add('is-done');
@@ -1062,11 +1089,23 @@ function initLabelOCR() {
       const weak = result.confidence < 70 || (located && result.count < 3);
 
       if (weak) {
-        // 读不清就不往输入框里塞东西，避免把一堆乱码当成结果
-        setState(isTouch ? '这张没读清，建议重拍' : '这张没读清，换一张试试', 'bad');
-        tipEl.textContent = isTouch
-          ? '把手机放平、避开反光，只拍配料表那一段；配料和营养表也可以分两张拍，识别会自动合并'
-          : '选一张清晰、只拍到配料表的图片；也可以一次选两张分开拍的照片，识别会自动合并';
+        // 整体没读清就不往输入框里塞配料，避免把一堆乱码当成结果；
+        // 但营养数值过得了范围校验，读出来了就先填上（只填空格不覆盖）——
+        // 营养表的小字置信度天然偏低，整张表因为一个总分被扔掉太亏
+        const weakFilled = fillNutrition(result.nutrition);
+        fillProductName(result.name);
+        if (weakFilled) {
+          setState(`这张没读清，但营养已填 ${weakFilled} 项`, 'warn');
+          tipEl.textContent = (isTouch
+            ? '配料那面把手机放平、避开反光再拍一张，两张会自动合并'
+            : '配料那面换一张清晰的图片，两张会自动合并')
+            + '；营养数值请对着包装核对一遍';
+        } else {
+          setState(isTouch ? '这张没读清，建议重拍' : '这张没读清，换一张试试', 'bad');
+          tipEl.textContent = isTouch
+            ? '把手机放平、避开反光，只拍配料表那一段；配料和营养表也可以分两张拍，识别会自动合并'
+            : '选一张清晰、只拍到配料表的图片；也可以一次选两张分开拍的照片，识别会自动合并';
+        }
         if (lastRaw) showRaw(true);
         return;
       }
