@@ -1061,7 +1061,7 @@ function initLabelOCR() {
       if (!located && !hasNutri) {
         // 原文里出现过「营养成分表」标题，说明拍对了地方、只是数字没读出来，
         // 和「根本没拍到任何一段」要说成两回事，不然用户会照着错误方向重拍
-        const nutTitleSeen = /营养成分表|营养成份表|营养成分/.test(lastRaw);
+        const nutTitleSeen = /营养成分|营养成份|营.{0,2}养.{0,2}成.{0,2}分/.test(lastRaw);
         if (nutTitleSeen) {
           setState('营养表认到了，数值没读清', 'warn');
           tipEl.textContent = '拍近一点、避开反光，让数字大而清晰再拍一张；这张不会改动已填的内容';

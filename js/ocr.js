@@ -263,7 +263,7 @@ const LabelOCR = (() => {
   // 宁可留空让用户自己填，也不往表单里塞一个错数字
   const NUTRI_FIELDS = [
     { id: 'energy', re: /能量|热量/, unit: 'kJ', min: 0, max: 4000 },
-    { id: 'protein', re: /蛋白/, unit: 'g', min: 0, max: 100 },
+    { id: 'protein', re: /蛋[白臼]/, unit: 'g', min: 0, max: 100 },
     { id: 'fat', re: /脂肪/, unit: 'g', min: 0, max: 100 },
     { id: 'carb', re: /碳水/, unit: 'g', min: 0, max: 100 },
     // 前面不能是「葡萄 / 果 / 蔗 / 白 / 红 / 砂」（葡萄糖、白砂糖），后面不能接「醇」（糖醇不是糖）
@@ -323,18 +323,13 @@ const LabelOCR = (() => {
   // 不在这里截断的话，「葡萄糖酸-δ-内酯」会被当成糖 3g、「亚硝酸钠」会被当成钠。
   const ZONE_STOP = /配\s*料|原\s*料|致敏|过敏原|净含量|保质期|产品标准|执行标准|贮存|储存|生产日期|食用方法|温馨提示/;
 
-  // 只在「营养成分表」标题之后找，否则配料里的「亚硝酸钠」「白砂糖」会被当成钠和糖
-  function parseNutrition(rows) {
-    const titleAt = rows.findIndex(r => /营养成分表|营养成份表|营养成分/.test(r));
-    if (titleAt === -1) return { values: {}, count: 0 };
+  // 只在「营养成分表」标题之后找，否则配料里的「亚硝酸钠」「白砂糖」会被当成钠和糖。
+  // 标题常是红底白字小字号，OCR 容易认丢或认错一个字（营券成分表、成分衰），
+  // 所以骨架「营养…成分」在就行，别让一个小字把整张营养表废掉
+  const NUTRI_TITLE = /营养成分|营养成份|营.{0,2}养.{0,2}成.{0,2}分/;
 
-    const zone = [];
-    for (let i = titleAt; i < Math.min(rows.length, titleAt + 18); i++) {
-      if (i > titleAt && ZONE_STOP.test(rows[i])) break;
-      zone.push(rows[i]);
-    }
+  function collectFields(zone) {
     const values = {};
-
     zone.forEach(line => {
       NUTRI_FIELDS.forEach(f => {
         if (values[f.id] != null) return;
@@ -349,7 +344,36 @@ const LabelOCR = (() => {
         values[f.id] = Math.round(v * 10) / 10;
       });
     });
+    return values;
+  }
 
+  // 标题没认出时的兜底：只收「长得像营养表行」的行。
+  // 一行必须同时带 NRV 百分号、无顿号、不含厂家与配料措辞，才允许按字段取数——
+  // 配料行（顿号分项）和「生产商：XX食品有限公司」长不出这个组合，
+  // 所以「亚硝酸钠」不会被当成钠、「白砂糖」不会被当成糖
+  function parseNutritionLoose(rows) {
+    return collectFields(rows.filter(line =>
+      /%/.test(line) &&
+      !/[、，]/.test(line) &&
+      !STOP.test(line) && !FIELD_START.test(line) && !DISCLAIMER.test(line)
+    ));
+  }
+
+  function parseNutrition(rows) {
+    const titleAt = rows.findIndex(r => NUTRI_TITLE.test(r));
+    if (titleAt !== -1) {
+      const zone = [];
+      for (let i = titleAt; i < Math.min(rows.length, titleAt + 18); i++) {
+        if (i > titleAt && ZONE_STOP.test(rows[i])) break;
+        zone.push(rows[i]);
+      }
+      const values = collectFields(zone);
+      if (Object.keys(values).length) return { values, count: Object.keys(values).length };
+    }
+
+    // 标题认丢了、或标题区域一个数都没读出来时，按行特征兜底。
+    // 营养表的每行都带 NRV 百分号，这是它区别于配料行最硬的特征
+    const values = parseNutritionLoose(rows);
     return { values, count: Object.keys(values).length };
   }
 
