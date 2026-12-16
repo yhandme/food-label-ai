@@ -353,6 +353,21 @@ const ADDITIVES = [
     note: '在配料表中非常常见，安全性高，主要作用是让酱料“挂壁”、让面包更柔软。'
   },
   {
+    id: 'starch-acetate',
+    name: '醋酸酯淀粉',
+    en: 'Acetylated Distarch Adipate',
+    ins: '1402',
+    category: 'thickener',
+    safety: 'safe',
+    safetyText: '友好',
+    alias: ['乙酰化双淀粉己二酸酯', '乙酰化二淀粉己二酸酯'],
+    usage: '增稠 / 抗冻融老化',
+    foods: ['调味酱', '速冻食品', '罐头', '烘焙'],
+    intro: '醋酸酯淀粉是经乙酰化处理的变性淀粉，耐酸、耐冷冻、抗老化，常用于酱料增稠和速冻食品，标签上也写作「乙酰化双淀粉己二酸酯」。',
+    adiability: '无需规定 ADI（JECFA）',
+    note: '变性淀粉在人体内按普通淀粉类似途径消化代谢，安全性高。'
+  },
+  {
     id: 'carrageenan',
     name: '卡拉胶',
     en: 'Carrageenan',
@@ -465,6 +480,21 @@ const ADDITIVES = [
     intro: '柠檬酸天然存在于柑橘类水果中，是食品中最常用的酸味剂和螯合剂。',
     adiability: '无需规定 ADI',
     note: '安全性极高，还能帮助抗氧化剂发挥更好效果。'
+  },
+  {
+    id: 'acetic',
+    name: '冰乙酸',
+    en: 'Glacial Acetic Acid',
+    ins: '260',
+    category: 'acidity',
+    safety: 'safe',
+    safetyText: '友好',
+    alias: ['冰醋酸', '乙酸'],
+    usage: '调节酸度 / 酸味剂',
+    foods: ['调味品', '酱料', '食醋制品'],
+    intro: '冰乙酸即高纯度乙酸（醋酸），是食醋酸味的主要来源，也常用于调配酸度，使调味酱料酸味更稳定。',
+    adiability: '无需规定 ADI',
+    note: '人体可正常代谢乙酸，安全性高。注意「冰乙酸」与「冰醋酸」是同一种物质的不同叫法。'
   },
   {
     id: 'malic',
